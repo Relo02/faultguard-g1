@@ -35,6 +35,13 @@ def render_text(report: Report) -> str:
         lines.append(f"Reason.   {report.reason}")
     if report.narrative:
         lines.append(report.narrative)
+    for v in report.visual_checks:
+        lines.append(f"Camera.   {v.component_label}: {v.agreement.replace('_', ' ')}"
+                     + (f" - {v.note}" if v.note else "")
+                     + f"  (the language model's reading of the pictures; verdict unchanged)  [{v.finding_id}]")
+    for c in report.corrections:
+        lines.append(f"Correction. {c.component_label}: {c.method}" + (f" ({c.note})" if c.note else "")
+                     + (f"; changed by {c.changed_rms_rad} rad RMS" if c.changed_rms_rad is not None else ""))
     for e in report.evidence_refs:
         ranges = "; ".join(f"samples {a}-{b} of {s}" for s, a, b in e.sample_ranges[:3])
         lines.append(f"Evidence. {e.check}: {e.windows_above_conf} of {e.windows} windows above the "

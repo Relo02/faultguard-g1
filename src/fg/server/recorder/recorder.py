@@ -47,7 +47,7 @@ class RecordingStatus:
 
 class ISnapshotProvider(Protocol):
     def snapshot(self, streams: Iterable[str], t0: float, t1: float) -> Snapshot: ...
-    def frames(self, n: int) -> list[Frame]: ...
+    def frames(self, n: int, t0: float | None = None, t1: float | None = None) -> list[Frame]: ...
     def status(self) -> RecordingStatus: ...
     def source_time(self) -> float | None: ...
     def retained(self) -> tuple[float, float] | None: ...
@@ -162,8 +162,10 @@ class TelemetryRecorder:
         }
         return Snapshot.build(t0, t1, slices)
 
-    def frames(self, n: int) -> list[Frame]:
-        return self.frame_store.latest(n)
+    def frames(self, n: int, t0: float | None = None, t1: float | None = None) -> list[Frame]:
+        if t0 is None or t1 is None:
+            return self.frame_store.latest(n)
+        return self.frame_store.between(t0, t1, n)
 
     def status(self) -> RecordingStatus:
         now = self.source_time()

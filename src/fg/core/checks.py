@@ -9,6 +9,7 @@ A check is a pure function of one component and one window. To add one, subclass
 from __future__ import annotations
 
 import math
+import threading
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -202,8 +203,10 @@ class MLCheck(BaseCheck):
 
     def model(self) -> Any:
         if not self._loaded:
-            self._loaded = True
-            self._model = load_model(self.ctx.models_dir, self.params.get("model_file", self.model_file))
+            with _MODEL_LOCK:  # checks run on several threads: the others wait for the file, not for None
+                if not self._loaded:
+                    self._model = load_model(self.ctx.models_dir, self.params.get("model_file", self.model_file))
+                    self._loaded = True
         return self._model
 
 
@@ -217,6 +220,9 @@ class HybridCheck(MLCheck):
         if self.ctx.mode == "rule_only":
             return None
         return super().model()
+
+
+_MODEL_LOCK = threading.Lock()
 
 
 def load_model(models_dir: Path | None, name: str) -> Any:

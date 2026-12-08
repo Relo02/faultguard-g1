@@ -27,6 +27,8 @@ from .discriminator import Screening, load_discriminator
 from .episodes import areplay_windows, open_named
 from .faults import FaultSpec, GroundTruth, inject
 
+FRAMES_KEPT = 2048
+
 PROMPT = ("Something looks wrong with the robot in the last {seconds} seconds. Check the whole robot: "
           "is there a fault, of what kind, and where?")
 
@@ -58,6 +60,9 @@ class Analysis:
     answers: list[Answer] = field(default_factory=list)
     oracle: list[Finding] = field(default_factory=list)
     revealed: bool = False
+    data: object = None       # the recording as analysed (with the injected faults)
+    original: object = None   # the recording as imported: known to the harness, never to the orchestrator
+    folder: Path | None = None
 
     @property
     def duration(self) -> float:
@@ -78,7 +83,9 @@ class Analysis:
 
 class Pipeline:
     def __init__(self, cfg: AppConfig, *, planner: str | None = None, llm=None, persist: bool = True) -> None:
-        self.cfg = cfg.model_copy(update={"lockstep": True})
+        # a recording is short: keep all its camera frames, not only the latest few
+        recorder = cfg.recorder.model_copy(update={"frames": max(cfg.recorder.frames, FRAMES_KEPT)})
+        self.cfg = cfg.model_copy(update={"lockstep": True, "recorder": recorder})
         self.paths = cfg.paths.resolved()
         self.topology = load_topology(cfg.topology)
         self.planner, self.llm, self.persist = planner, llm, persist
@@ -86,16 +93,19 @@ class Pipeline:
         self._ids = itertools.count(1)
 
     async def open(self, episode: str, faults: Sequence[FaultSpec] = (), seed: int = 0, *,
-                   session_dir: Path | None = None, until: float | None = None) -> Analysis:
+                   session_dir: Path | None = None, until: float | None = None, progress=None) -> Analysis:
         """Load the recording, inject, screen it, and record it into a fresh server."""
         import fg.server.sources  # noqa: F401
         from fg.orchestrator import McpClient, OrchestratorApp
         from fg.server.app import ServerApp
         from fg.server.tools.mcp_binding import build_mcp_server
 
+        say = progress or (lambda stage: None)
+        say("loading")
         reader = open_named(self.paths.episodes_dir, episode)
         data, truth = inject(reader, list(faults), self.topology, seed)
         screening = None
+        say("screening")
         if self.discriminator is not None:
             screening = self.discriminator.screen(episode, await areplay_windows(self.cfg, self.topology, data))
         clock = SimClock()
@@ -111,11 +121,13 @@ class Pipeline:
                               persist=self.persist)
         client = McpClient(build_mcp_server(app.tools, Role.ORCHESTRATOR))
         link.orchestrator = OrchestratorApp.build(self.cfg, client, llm=self.llm, planner=self.planner)
+        say("recording")
         await app.advance((data.t_end if until is None else data.t_start + until) + 0.5)
         app.log.append("analysis", id=ident, episode=episode, task=data.meta.get("task"),
                        screening=screening.as_dict() if screening else None)
         return Analysis(ident, episode, data.meta, truth, screening, app, client, data.t_start, data.t_end,
-                        link.orchestrator.planner_name)
+                        link.orchestrator.planner_name, data=data, original=reader,
+                        folder=Path(self.paths.episodes_dir) / episode)
 
     async def diagnose(self, analysis: Analysis, prompt: str | None = None) -> Answer:
         """Ask the Orchestrator; without a prompt, the standard question after a flag."""

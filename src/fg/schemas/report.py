@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import Field
 
 from .common import Model, PlannerKind, RecordState, Verdict
-from .conversation import FormDefaults
+from .conversation import FormDefaults, VisualCheck
 from .finding import FaultHypothesis, SampleRange
 
 
@@ -70,6 +70,29 @@ class ToolTraceEntry(Model):
     error: str | None = None
 
 
+class VisualCheckView(VisualCheck):
+    component: str
+    component_label: str
+
+
+class CorrectionView(Model):
+    """The correction step for one finding: what was changed to rebuild the motion without
+    the diagnosed fault. Computed by the trusted core from the telemetry, not by the planner."""
+
+    finding_id: str
+    component: str
+    component_label: str
+    fault_type: str
+    changes_motion: bool
+    method: str
+    note: str = ""
+    onset_s: float | None = None
+    changed_rms_rad: float | None = None
+    changed_max_rad: float | None = None
+    tracking_error_before_rad: float | None = None
+    tracking_error_after_rad: float | None = None
+
+
 class Report(Model):
     report_id: str
     prompt_token: str
@@ -79,6 +102,9 @@ class Report(Model):
     reason: str
     narrative: str
     evidence_refs: list[EvidenceRef] = Field(default_factory=list)
+    # the language model's reading of camera frames, per finding; never part of the verdict
+    visual_checks: list[VisualCheckView] = Field(default_factory=list)
+    corrections: list[CorrectionView] = Field(default_factory=list)
     scope: ScopeView | None = None
     tool_trace: list[ToolTraceEntry] = Field(default_factory=list)
     composed_by: PlannerKind

@@ -59,11 +59,11 @@ stage:
 
 tools:
   n_iter: 3                 # diagnostic requests per prompt
-  allow_images: false       # camera images are returned by get_recent_frames only if true
+  allow_images: false       # camera images reach the language model only if true (CLI: --images)
   allow:
     orchestrator: [get_robot_topology, get_recent_frames, list_fault_checks, get_fault_records,
-                   get_recording_status, run_diagnosis, get_finding]
-    harness: [get_robot_topology, list_fault_checks, run_diagnosis, get_finding]
+                   get_recording_status, run_diagnosis, get_finding, simulate_correction]
+    harness: [get_robot_topology, list_fault_checks, run_diagnosis, get_finding, simulate_correction]
 
 orchestrator:
   planner: llm              # llm | rule_based

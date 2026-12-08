@@ -11,6 +11,8 @@ from fg.core.platform import current_platform
 
 
 def _config(args, **overrides) -> AppConfig:
+    if getattr(args, "images", False):  # camera pictures may leave the server, to the language model
+        overrides.setdefault("tools", {})["allow_images"] = True
     return load_config(getattr(args, "config", None), overrides or None)
 
 
@@ -127,6 +129,15 @@ def cmd_request(args) -> int:
     return 0
 
 
+def cmd_assets_fetch(args) -> int:
+    from fg.harness.assets import fetch_assets
+
+    target = _config(args).paths.resolved().data_dir / "assets"
+    state = fetch_assets(target, progress=lambda m: print(m, flush=True))
+    print(f"viewer assets in {target}: {'ready' if state['ready'] else 'incomplete'}")
+    return 0 if state["ready"] else 1
+
+
 # ---- recordings ------------------------------------------------------------------------------
 def cmd_episodes_fetch(args) -> int:
     from fg.harness.datasets import fetch
@@ -134,6 +145,7 @@ def cmd_episodes_fetch(args) -> int:
     cfg = _config(args)
     done = fetch(cfg.paths.resolved().episodes_dir, args.dataset, layout=args.layout, root=args.root,
                  indices=args.index or None, limit=args.limit, min_s=args.min_s, max_s=args.max_s, task=args.task,
+                 frames=args.frames, depth=args.depth, existing=args.existing,
                  progress=lambda e: print(f"{e['episode']}  {e['duration_s']} s  {e['task']}", flush=True))
     print(f"{len(done)} episodes in {cfg.paths.resolved().episodes_dir}")
     return 0
@@ -337,6 +349,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--port", type=int)
     p.add_argument("--with-orchestrator", action="store_true", help="also start the Orchestrator process")
     p.add_argument("--planner", choices=["llm", "rule_based"])
+    p.add_argument("--images", action="store_true", help="let the language model see camera frames (sends pictures to the model provider)")
     p.set_defaults(fn=cmd_serve)
 
     p = sub.add_parser("orchestrator", help="start the Orchestrator and connect it to the server")
@@ -349,6 +362,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("workbench", help="operator interface for recorded tasks: choose, screen, diagnose")
     p.add_argument("--port", type=int)
     p.add_argument("--planner", choices=["llm", "rule_based"])
+    p.add_argument("--images", action="store_true", help="let the language model see camera frames (sends pictures to the model provider)")
     p.set_defaults(fn=cmd_workbench)
 
     p = sub.add_parser("analyze", help="run one recording through discriminator and orchestrator")
@@ -358,6 +372,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--prompt")
     p.add_argument("--planner", choices=["llm", "rule_based"])
+    p.add_argument("--images", action="store_true", help="let the language model see camera frames (sends pictures to the model provider)")
     p.add_argument("--always", action="store_true", help="ask the orchestrator even if the recording looks healthy")
     p.add_argument("--no-save", action="store_true")
     p.set_defaults(fn=cmd_analyze)
@@ -374,6 +389,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_request)
 
+    p = sub.add_parser("assets", help="files of the 3D robot viewer")
+    a = p.add_subparsers(dest="assets_command", required=True)
+    q = a.add_parser("fetch", help="download the G1 robot model (URDF, meshes) and the 3D library into the data directory")
+    q.set_defaults(fn=cmd_assets_fetch)
+
     p = sub.add_parser("episodes", help="recordings: import, list, screen")
     es = p.add_subparsers(dest="episodes_command", required=True)
     q = es.add_parser("fetch", help="import recordings of a dataset (default: Humanoid Everyday, G1)")
@@ -385,6 +405,9 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--min-s", type=float, default=20.0)
     q.add_argument("--max-s", type=float)
     q.add_argument("--task", help="only tasks whose name contains this")
+    q.add_argument("--frames", action="store_true", help="also import camera images from the episode videos (needs ffmpeg)")
+    q.add_argument("--depth", action="store_true", help="also import depth images for the 3D viewer (reads about 190 MB per recording)")
+    q.add_argument("--existing", action="store_true", help="the recordings already imported, instead of choosing new ones")
     q.set_defaults(fn=cmd_episodes_fetch)
     q = es.add_parser("list")
     q.add_argument("pattern", nargs="?")
@@ -414,6 +437,7 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("file")
     q.add_argument("--out")
     q.add_argument("--planner", choices=["llm", "rule_based"])
+    q.add_argument("--images", action="store_true", help="let the language model see camera frames (sends pictures to the model provider)")
     q.set_defaults(fn=cmd_campaign_run)
     q = cs.add_parser("report")
     q.add_argument("dir")

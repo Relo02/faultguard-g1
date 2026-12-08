@@ -168,3 +168,12 @@ class FrameStore:
 
     def latest(self, n: int) -> list[Frame]:
         return list(self.ring)[-n:]
+
+    def between(self, t0: float, t1: float, n: int) -> list[Frame]:
+        """At most ``n`` retained frames of [t0, t1], spread evenly over it."""
+        inside = [f for f in self.ring if t0 <= f.src_ts <= t1]
+        if len(inside) <= n:
+            return inside
+        if n == 1:
+            return [inside[len(inside) // 2]]
+        return [inside[round(k * (len(inside) - 1) / (n - 1))] for k in range(n)]

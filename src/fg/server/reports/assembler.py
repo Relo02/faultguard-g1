@@ -11,6 +11,8 @@ from fg.core.topology import RobotTopology
 from fg.schemas import (
     Draft, EvidenceRef, Finding, PlannerKind, Report, ScopeCheck, ScopeView, Verdict, VerdictView, Violation,
 )
+from fg.schemas.report import VisualCheckView
+from fg.schemas.tools import FRAMES_WITH_IMAGES
 
 from .grounding import Grounds, GroundingValidator
 from .template import TemplateRenderer, top_evidence
@@ -47,7 +49,8 @@ class ReportAssembler:
 
     def __init__(self, cfg: AppConfig, topology: RobotTopology, catalogue: "CheckCatalogue",
                  store: "FindingsStore", records: "FaultRecordService", prompts: "PromptRegistry",
-                 log: SessionLog) -> None:
+                 log: SessionLog, corrections=None) -> None:
+        self.corrections = corrections
         self.cfg, self.topology, self.catalogue = cfg, topology, catalogue
         self.store, self.records, self.prompts, self.log = store, records, prompts, log
         self.vocabulary = Vocabulary(topology, catalogue.fault_types.values(), cfg.reports.foreign_terms)
@@ -177,6 +180,24 @@ class ReportAssembler:
             verdict_counts=counts,
         )
 
+    def _visual(self, draft: Draft, shown: list[Finding], trace: list) -> list[VisualCheckView]:
+        """The draft's camera remarks about findings of this report, kept only if pictures
+        were really delivered for this prompt. One per finding."""
+        if not draft.visual_checks:
+            return []
+        if not any(e.tool == "get_recent_frames" and e.ok and e.summary.endswith(FRAMES_WITH_IMAGES) for e in trace):
+            self.log.append("visual_checks_dropped", reason="no camera image was delivered for this prompt",
+                            count=len(draft.visual_checks))
+            return []
+        by_id = {f.finding_id: f for f in shown}
+        out: dict[str, VisualCheckView] = {}
+        for check in draft.visual_checks:
+            f = by_id.get(check.finding_id)
+            if f is not None and check.finding_id not in out:
+                out[check.finding_id] = VisualCheckView(**check.model_dump(), component=f.component,
+                                                        component_label=self.topology.label(f.component))
+        return list(out.values())
+
     def _report(self, token: str, shown: list[Finding], examined: list[Finding], draft: Draft,
                 text: tuple[str, str, str], validation: str, violations: int, *,
                 without_language_model: bool | None = None) -> Report:
@@ -189,7 +210,10 @@ class ReportAssembler:
             prompt_token=token, prompt=prompt.text if prompt else "",
             verdict_block=[self._verdict_view(f) for f in shown],
             effect=effect, reason=reason, narrative=narrative,
-            evidence_refs=self._evidence(shown), scope=self._scope(examined), tool_trace=trace,
+            evidence_refs=self._evidence(shown),
+            visual_checks=[] if validation == "templated" else self._visual(draft, shown, trace),
+            corrections=[c.view for c in (self.corrections.for_prompt(token) if self.corrections else [])
+                         if c.view.finding_id in ids], scope=self._scope(examined), tool_trace=trace,
             composed_by=draft.composed_by,
             without_language_model=(draft.composed_by is not PlannerKind.LLM_VLM
                                     if without_language_model is None else without_language_model),

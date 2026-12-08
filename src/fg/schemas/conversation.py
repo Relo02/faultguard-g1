@@ -10,6 +10,15 @@ from .common import Model, PlannerKind
 from .request import IntervalSpec
 
 
+class VisualCheck(Model):
+    """What the language model saw in the camera frames about one finding. It is the model's
+    reading of pictures, not a measurement: it is shown next to the verdict and never changes it."""
+
+    finding_id: str
+    agreement: Literal["agrees", "disagrees", "not_visible"]
+    note: str = Field("", max_length=400)
+
+
 class Draft(Model):
     """The orchestrator's proposed explanation. Never shown before assembly and validation.
 
@@ -22,6 +31,7 @@ class Draft(Model):
     effect: str = ""
     reason: str = ""
     narrative: str = ""
+    visual_checks: list[VisualCheck] = Field(default_factory=list)
     composed_by: PlannerKind = PlannerKind.LLM_VLM
     use_template: bool = False
     missing_context: list[str] = Field(default_factory=list)

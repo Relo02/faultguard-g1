@@ -23,9 +23,10 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "hypothesis>=6", "import-linter>=2", "coverage>=7"]
-datasets = ["pyarrow>=15", "huggingface_hub>=0.23"]
+datasets = ["pyarrow>=15", "huggingface_hub>=0.23", "imageio-ffmpeg>=0.4"]
 g1 = ["unitree_sdk2py"]
 llm = ["anthropic>=1.0"]
+sim = ["mujoco>=3.2"]
 
 [project.scripts]
 fg = "fg.cli:main"
