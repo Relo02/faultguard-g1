@@ -1,3 +1,8 @@
+---
+title: Extending
+nav_order: 5
+---
+
 # Extending FaultGuard-G1
 
 Everything that varies is a plugin: a class registered with `@plugin(kind, name)`. Plugins
