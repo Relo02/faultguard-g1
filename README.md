@@ -78,6 +78,56 @@ orchestrator before that. The dashboard then shows, side by side:
 - **ROBOT VIEW** and **STRUCTURED REQUEST** as further tabs; evidence plots, fault records and
   stream status are on their own pages in the sidebar.
 
+### One run, as the interface shows it
+
+Recording `ep-007080` (held out from training: the robot walks to a desk and drags a file
+tray out), with a **stuck joint injected on the right elbow from 4 s**, rule-based planner.
+The screenshots are of that run; the numbers are what the page displayed.
+
+**1. Setup dialog.** Nothing reaches the orchestrator before its three steps are done.
+
+![Setup dialog: choosing the recording](docs/images/ui-setup.png)
+
+**2. Dashboard after the diagnosis.** The discriminator's verdict is in the header, every tool
+call in AGENT ACTIVITY and TASK FLOW, and the grounded report in the chat.
+
+![Dashboard with the orchestrator's report](docs/images/ui-dashboard.png)
+
+| Stage | Outcome shown |
+|---|---|
+| Discriminator | **Faulty**: score 0.999 against a threshold of 0.977, over 47 windows |
+| Orchestrator | 5 tool calls (`get_robot_topology`, `list_fault_checks`, `get_fault_records`, `run_diagnosis`, `simulate_correction`), 0.82 s of machine time |
+| Diagnosis | **right elbow joint: CONFIRMED, stuck joint**, confidence 0.94; 58 components healthy |
+| False lead | right wrist yaw joint: SUSPECTED stuck joint, confidence 0.46. Nothing was injected there; it stays a suspicion and is not corrected |
+| Fault record | one record opened for the right elbow, waiting for the operator to accept or dismiss it |
+
+**3. Evidence.** One click on a finding: the measured angle against the command, the fault
+likelihood per window against the three thresholds, the camera frames of the interval and
+what each check measured. The elbow was frozen from 4 s, but it only becomes detectable
+when the command moves away, near 9 s: that is where the likelihood rises.
+
+![Evidence page for the confirmed finding](docs/images/ui-evidence.png)
+
+**4. Robot view.** The analysed run (grey, the elbow red where the fault was located), the
+corrected run (blue) and, once revealed, the original recording (green), simulated with
+physics, with the depth cloud and the first-person camera in step.
+
+![Robot view at 20 s: three runs, fault heat, depth cloud, first-person camera](docs/images/ui-robot-view.png)
+
+| What the robot view reports | Analysed (faulty) | Corrected | Original |
+|---|---|---|---|
+| Right elbow, distance from the commanded motion (RMS) | 1.10 rad | 0.0006 rad | |
+| Right elbow, distance from the original recording (RMS) | 1.00 rad | 0.11 rad (89% of the deviation removed) | 0 |
+| Joints reach their targets within (physics, RMS over all joints) | 0.050 rad | 0.020 rad | 0.020 rad |
+| Motors at their torque limit (physics) | right shoulder pitch and right wrist yaw, 6% of the time each | none | none |
+| Right hand, distance from the original's (physics, RMS / max) | 14.2 cm / 26.4 cm | 1.8 cm / 5.6 cm | 0 |
+
+<img src="docs/images/ui-physics-panel.png" alt="Physics results panel of the robot view" width="380">
+
+The correction never sees the original recording; the comparison with it appears only after
+the operator reveals it. This is one recording and one fault: the numbers over the whole
+campaign are under [Results on real recordings](#results-on-real-recordings).
+
 ### Robot viewer
 
 The ROBOT VIEW tab of the workbench replays the recording on the Unitree G1 model with Dex3 hands, in
