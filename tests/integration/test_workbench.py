@@ -24,6 +24,12 @@ def test_operator_sequence_over_http(cfg, trained, held_out):
         block = view["answer"]["report"]["verdict_block"]
         hit = next(v for v in block if v["component"] == "joint:left_elbow")
         assert hit["verdict"] == "CONFIRMED" and hit["fault_type"] == "oscillation"
+        # the page's live display and the robot viewer read the same analysis
+        activity = client.get("/api/analysis/activity").json()
+        assert activity["stage"] == "diagnosed" and activity["trace"][-1]["tool"] == "simulate_correction"
+        viewer = client.get("/api/viewer").json()
+        assert viewer["frames"] > 100 and "left_elbow_joint" in viewer["corrected"] and viewer["original"] is not None
+        assert client.get("/api/viewer/video").status_code == 404 and client.get("/api/viewer/depth").status_code == 404
         # 4: evidence, record, decision
         evidence = client.get(f"/api/findings/{hit['finding_id']}/evidence").json()
         assert evidence["signals"] and len(evidence["finding"]["fused"]) == evidence["finding"]["windows"]

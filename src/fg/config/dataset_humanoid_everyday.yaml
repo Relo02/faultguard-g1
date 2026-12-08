@@ -29,3 +29,27 @@ streams:
   # ASSUMPTION: pads 1-9 belong to the left hand and 10-18 to the right (not documented).
   left_hand_pressure:  {column: observation.tactile.values, index: [0, 9], reading: 0}
   right_hand_pressure: {column: observation.tactile.values, index: [9, 18], reading: 0}
+# Camera images, taken from the episode's video with ffmpeg (`fg episodes fetch --frames`).
+# The video is the robot's own egocentric view: mostly hands, forearms and the workspace.
+# Pose of the pelvis in the world, for the physics simulation of the viewer (not a stream:
+# no check reads it). Imported with every episode; `fg episodes fetch --existing` adds it.
+base:
+  position: observation.odometry.position
+  quat: observation.odometry.quat
+  quat_order: wxyz
+frames:
+  camera: {fps: 2.0, width: 480, quality: 4}     # frames per second kept, pixel width, JPEG quality 2 (best) - 31
+# Depth images of the same camera (`fg episodes fetch --depth`): one large column per episode
+# (about 190 MB to read), kept at a few frames per second and a small size for the viewer.
+# ASSUMPTION: the dataset does not document the camera intrinsics. These are typical values of a
+# RealSense D435 at 640x480: the depth stream's own (wider) optics, and the colour stream's for
+# colouring the points. With them the floor of walking recordings lands at height 0 and desks
+# at 0.7-0.8 m in the robot's frame, which the colour-stream focal length does not achieve.
+depth:
+  column: observation.depth.egocentric
+  fps: 2.0
+  size: [160, 120]                               # width, height kept
+  source_size: [640, 480]
+  intrinsics: {fx: 385.0, fy: 385.0, cx: 320.0, cy: 240.0}
+  colour_focal: 607.0                            # focal length of the colour image the video shows
+  mount: d435_link                               # URDF link the camera is fixed to

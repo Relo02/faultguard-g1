@@ -25,6 +25,7 @@ from fg.core.telemetry import ITelemetrySource
 from fg.core.topology import RobotTopology
 from fg.schemas import Role
 
+from .correction import CorrectionService
 from .gateway import IConversation, RemoteConversation, UIGateway
 from .records import FaultRecordService
 from .recorder import TelemetryRecorder
@@ -77,6 +78,7 @@ class ServerApp:
     session_dir: Path | None
     tokens: dict[Role, str]
     pool: ThreadPoolExecutor | None = None
+    corrections: CorrectionService | None = None
     _task: asyncio.Task | None = field(default=None, repr=False)
 
     @classmethod
@@ -131,8 +133,12 @@ class ServerApp:
 
         tool_ctx = ToolContext(cfg=cfg, topology=topology, catalogue=catalogue, recorder=recorder, stage=stage,
                                store=store, records=records, prompts=prompts, log=log)
+        any_check = next(iter(catalogue.checks.values()), None)
+        corrections = CorrectionService(topology, recorder, store, log, reg,
+                                        calibration=any_check.ctx.calibration if any_check else None)
+        tool_ctx.extras["corrections"] = corrections
         tools = ToolServer(tool_ctx, RolePolicy(cfg.tools.allow), trace, reg)
-        assembler = ReportAssembler(cfg, topology, catalogue, store, records, prompts, log)
+        assembler = ReportAssembler(cfg, topology, catalogue, store, records, prompts, log, corrections=corrections)
         conversation = conversation or RemoteConversation(cfg.server.conversation_timeout_s)
         gateway = UIGateway(cfg, topology, catalogue, recorder, stage, store, archive, records, assembler,
                             prompts, trace, conversation, log)
@@ -140,7 +146,7 @@ class ServerApp:
         log.append("session", config_hash=cfg.stage_hash(), source=cfg.source.kind, lockstep=cfg.lockstep,
                    platform=platform.name, checks=catalogue.names())
         return cls(cfg, platform, paths, topology, clock, source, recorder, catalogue, stage, store, archive,
-                   records, prompts, trace, tools, assembler, gateway, log, session_dir, tokens, pool)
+                   records, prompts, trace, tools, assembler, gateway, log, session_dir, tokens, pool, corrections)
 
     # ---- lifecycle -----------------------------------------------------------------------
     async def start(self) -> None:

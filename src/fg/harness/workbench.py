@@ -13,12 +13,14 @@ The standard operator API is served over the recording that is currently open.
 
 from __future__ import annotations
 
+import asyncio
+
 import contextlib
 from typing import Literal
 
 import numpy as np
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -30,6 +32,7 @@ from .episodes import list_episodes, open_named
 from .faults import INJECTORS_MODULE, FaultSpec, _fits, random_fault
 from .pipeline import Analysis, Pipeline
 from .training import held_out_episodes
+from .viewer import depth_bytes, physics_scene, scene
 
 
 class InjectBody(BaseModel):
@@ -57,6 +60,7 @@ class Workbench:
         self.pipeline = Pipeline(cfg, planner=planner, llm=llm)
         self.current: Analysis | None = None
         self.history: list[dict] = []
+        self.stage = "idle"       # what is happening right now, for the page's live display
         self._rng = np.random.default_rng()
         load_modules([INJECTORS_MODULE])
 
@@ -102,15 +106,41 @@ class Workbench:
                 duration = float(open_named(paths.episodes_dir, body.episode).meta.get("duration", 20.0))
                 faults = [random_fault(self.pipeline.topology, rng, duration)]
         await self.close()
-        self.current = await self.pipeline.open(body.episode, faults, seed)
+        try:
+            self.current = await self.pipeline.open(body.episode, faults, seed, progress=self._say)
+        finally:
+            self.stage = "idle"
         self.current.revealed = body.inject.mode == "chosen"
         self.current.meta["inject_mode"] = body.inject.mode
+        self.stage = "screened"
         return self.view()
+
+    def _say(self, stage: str) -> None:
+        self.stage = stage
 
     async def diagnose(self, prompt: str | None) -> dict:
         analysis = self._need()
-        await self.pipeline.diagnose(analysis, prompt)
+        self.stage = "diagnosing"
+        try:
+            await self.pipeline.diagnose(analysis, prompt)
+        finally:
+            self.stage = "diagnosed"
         return self.view()
+
+    def activity(self) -> dict:
+        """What is happening now, and the tool calls of the prompt in progress (or the last one)."""
+        trace = []
+        if self.current is not None:
+            prompts = list(self.current.app.prompts._prompts.values())  # noqa: SLF001 - read-only view
+            if prompts:
+                trace = [e.model_dump(mode="json", exclude={"args"}) for e in prompts[-1].trace]
+        return {"stage": self.stage, "trace": trace}
+
+    def viewer(self) -> dict:
+        return scene(self._need(), self.pipeline.paths.data_dir / "assets")
+
+    def physics(self) -> dict:
+        return physics_scene(self._need(), self.pipeline.paths.data_dir / "assets")
 
     def reveal(self) -> dict:
         self._need().revealed = True
@@ -158,7 +188,8 @@ def create_workbench_app(workbench: Workbench) -> FastAPI:
         cfg = workbench.cfg
         return {"version": fg.__version__, "workbench": True, "planner": workbench.pipeline.planner or cfg.orchestrator.planner,
                 "discriminator": getattr(workbench.pipeline.discriminator, "kind", None),
-                "n_iter": cfg.tools.n_iter, "tau_amb": cfg.stage.tau_amb}
+                "n_iter": cfg.tools.n_iter, "tau_amb": cfg.stage.tau_amb, "images": cfg.tools.allow_images,
+                "tools": list(cfg.tools.allow.get("orchestrator", []))}
 
     @app.get("/api/recordings")
     async def recordings():
@@ -195,6 +226,40 @@ def create_workbench_app(workbench: Workbench) -> FastAPI:
         except LookupError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from None
 
+    @app.get("/api/analysis/activity")
+    async def activity():
+        return workbench.activity()
+
+    @app.get("/api/viewer")
+    async def viewer():
+        try:
+            return workbench.viewer()
+        except LookupError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
+
+    @app.get("/api/viewer/physics")
+    async def viewer_physics():
+        """The runs simulated with physics; takes a few seconds the first time."""
+        try:
+            return await asyncio.to_thread(workbench.physics)
+        except LookupError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
+
+    @app.get("/api/viewer/video")
+    async def viewer_video():
+        analysis = workbench.current
+        file = analysis.folder / "video" / "camera.mp4" if analysis and analysis.folder else None
+        if file is None or not file.exists():
+            raise HTTPException(status_code=404, detail="this recording has no video (fg episodes fetch --frames)")
+        return FileResponse(file, media_type="video/mp4")
+
+    @app.get("/api/viewer/depth")
+    async def viewer_depth():
+        data = depth_bytes(workbench.current) if workbench.current else None
+        if data is None:
+            raise HTTPException(status_code=404, detail="this recording has no depth (fg episodes fetch --depth)")
+        return Response(content=data, media_type="application/octet-stream")
+
     app.include_router(operator_routes(current_server))
 
     @app.get("/")
@@ -203,4 +268,7 @@ def create_workbench_app(workbench: Workbench) -> FastAPI:
 
     if STATIC.is_dir():
         app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    assets = workbench.pipeline.paths.data_dir / "assets"
+    assets.mkdir(parents=True, exist_ok=True)
+    app.mount("/assets", StaticFiles(directory=assets), name="assets")
     return app

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -128,6 +128,19 @@ def operator_routes(get: Callable[[], "ServerApp"]) -> APIRouter:
             raise HTTPException(status_code=404, detail="unknown finding")
         return data
 
+    @router.get("/api/frames")
+    async def frames(t0: float | None = None, t1: float | None = None, n: int = 6):
+        """Camera frames for the operator's own eyes (this page, not the language model)."""
+        chosen = get().recorder.frames(max(1, min(n, 12)), t0, t1)
+        return {"frames": [{"source_time_s": round(f.src_ts, 3), "has_image": f.image is not None} for f in chosen]}
+
+    @router.get("/api/frames/at/{source_time}")
+    async def frame(source_time: float):
+        found = get().recorder.frames(1, source_time - 1e-3, source_time + 1e-3)
+        if not found or found[0].image is None:
+            raise HTTPException(status_code=404, detail="no image at this time")
+        return Response(content=found[0].image, media_type=found[0].media_type)
+
     @router.get("/api/log")
     async def log(tail: int = 200):
         return {"entries": get().gateway.log_tail(max(1, min(tail, 2000)))}
@@ -136,7 +149,9 @@ def operator_routes(get: Callable[[], "ServerApp"]) -> APIRouter:
     async def session():
         return {"version": fg.__version__, "session": get().session_dir.name if get().session_dir else None,
                 "source": get().cfg.source.kind, "speed": get().cfg.source.params.get("speed", 1.0),
-                "n_iter": get().cfg.tools.n_iter, "tau_amb": get().cfg.stage.tau_amb}
+                "n_iter": get().cfg.tools.n_iter, "tau_amb": get().cfg.stage.tau_amb,
+                "planner": get().cfg.orchestrator.planner, "images": get().cfg.tools.allow_images,
+                "tools": list(get().cfg.tools.allow.get("orchestrator", []))}
 
     return router
 
@@ -217,6 +232,9 @@ def create_app(server: "ServerApp") -> FastAPI:
 
     if STATIC.is_dir():
         app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    assets = server.paths.data_dir / "assets"  # icon font of the interface (fg assets fetch); optional
+    if assets.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets), name="assets")
 
     protected = {mcp_path(role): server.tokens[role] for role in Role}
     protected[CONVERSATION_PATH] = server.tokens[Role.ORCHESTRATOR]

@@ -11,6 +11,8 @@ from fg.schemas import (
     RunDiagnosisInput, StatusInput, TopologyInput,
 )
 
+from fg.schemas.tools import FRAMES_WITH_IMAGES, CorrectionInput
+
 from .base import Tool, ToolError, ToolSession
 
 
@@ -36,19 +38,33 @@ class TopologyTool(Tool):
 @plugin("tool", "get_recent_frames")
 class FramesTool(Tool):
     name = "get_recent_frames"
-    description = "The most recent camera frames (at most 4) with their source timestamps."
+    description = ("Camera frames with their source timestamps: the most recent ones, or n frames spread "
+                   "over an interval that ends offset_s seconds before the prompt and lasts duration_s seconds.")
     input_model = FramesInput
 
     async def run(self, args: FramesInput, session: ToolSession) -> dict:
-        frames = self.ctx.recorder.frames(args.n)
+        prompt = self.ctx.prompts.get(session.prompt_token)
+        prompt_time = prompt.prompt_time if prompt else self.ctx.recorder.source_time()
+        if args.interval is None:
+            frames = self.ctx.recorder.frames(args.n)
+        else:
+            spec = args.interval
+            if spec.end != "prompt" and session.role is not Role.HARNESS:
+                raise ToolError("the interval must end relative to the prompt")
+            if prompt_time is None:
+                raise ToolError("nothing has been recorded yet")
+            t1 = (prompt_time if spec.end == "prompt" else float(spec.end)) - spec.offset_s
+            t0 = t1 - (spec.duration_s or self.ctx.cfg.stage.default_interval_s)
+            frames = self.ctx.recorder.frames(args.n, t0, t1)
         if not frames:
-            raise ToolError("no camera frame is available")
+            raise ToolError("no camera frame is available" + (" in this interval" if args.interval else ""))
         allow = self.ctx.cfg.tools.allow_images
         now = self.ctx.recorder.source_time()
         out = []
         for f in frames:
             item = {"source_time_s": round(f.src_ts, 3),
                     "age_s": None if now is None else round(now - f.src_ts, 3),
+                    "before_prompt_s": None if prompt_time is None else round(prompt_time - f.src_ts, 3),
                     "has_image": f.image is not None}
             if allow and f.image is not None:
                 item["media_type"] = f.media_type
@@ -60,7 +76,7 @@ class FramesTool(Tool):
         return data
 
     def summarize(self, args: FramesInput, data: dict) -> tuple[str, list[str]]:
-        return f"{len(data['frames'])} frames" + ("" if data["images_included"] else ", no images"), []
+        return f"{len(data['frames'])} frames " + (FRAMES_WITH_IMAGES if data["images_included"] else "without images"), []
 
 
 @plugin("tool", "list_fault_checks")
@@ -181,3 +197,30 @@ class GetFindingTool(Tool):
 
     def summarize(self, args: GetFindingInput, data: dict) -> tuple[str, list[str]]:
         return f"{data['component']}: {data['verdict']}", []
+
+
+@plugin("tool", "simulate_correction")
+class SimulateCorrectionTool(Tool):
+    name = "simulate_correction"
+    description = ("After the diagnosis: rebuild the motion the robot would have shown without the diagnosed "
+                   "faults, from the recorded telemetry (no fault-free reference is used), so the operator can "
+                   "replay it next to the analysed run. Returns, per finding, what was changed and by how much.")
+    input_model = CorrectionInput
+
+    async def run(self, args: CorrectionInput, session: ToolSession) -> dict:
+        service = self.ctx.extras.get("corrections")
+        if service is None:
+            raise ToolError("the correction step is not available")
+        prompt = self.ctx.prompts.get(session.prompt_token)
+        if prompt is None or (not prompt.open and session.role is not Role.HARNESS):
+            raise ToolError("the call carries no open prompt token")
+        try:
+            done = service.simulate(session.prompt_token, args.finding_ids)
+        except KeyError as exc:
+            raise ToolError(f"finding {exc.args[0]} was not produced for this prompt") from None
+        return {"corrections": [c.view.model_dump(mode="json") for c in done]}
+
+    def summarize(self, args: CorrectionInput, data: dict) -> tuple[str, list[str]]:
+        moved = sum(1 for c in data["corrections"] if c["changes_motion"])
+        return (f"{len(data['corrections'])} findings corrected, {moved} change the motion",
+                [c["finding_id"] for c in data["corrections"]])

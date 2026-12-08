@@ -16,7 +16,7 @@ import numpy as np
 from .plugins import plugin
 from .telemetry import Frame, StreamSpec
 
-META, DATA = "meta.json", "data.npz"
+META, DATA, FRAMES = "meta.json", "data.npz", "frames"
 
 
 class EpisodeReader(Protocol):
@@ -47,6 +47,15 @@ class NpzEpisodeReader:
         return self._data[f"{stream_id}/src_ts"], self._data[f"{stream_id}/values"]
 
     def frames(self, stream_id: str) -> list[Frame]:
+        index = self.path / FRAMES / stream_id / "index.json"
+        if index.exists():  # images added next to the samples, possibly after the import
+            listing = json.loads(index.read_text(encoding="utf-8"))
+            out = []
+            for i, (ts, name) in enumerate(zip(listing["src_ts"], listing["files"])):
+                image = index.parent / name
+                out.append(Frame(float(ts), float(ts), image.read_bytes() if image.exists() else None,
+                                 listing.get("media_type", "image/jpeg"), meta={"index": i}))
+            return out
         key = f"{stream_id}/src_ts"
         if key not in self._data:
             return []
@@ -84,6 +93,28 @@ def write_episode(path: Path, meta: dict, streams: dict[str, tuple[StreamSpec, n
     with open(path / DATA, "wb") as fh:
         np.savez_compressed(fh, **arrays)
     return path
+
+
+def frames_folder(path: Path, stream_id: str) -> Path:
+    return Path(path) / FRAMES / stream_id
+
+
+def has_frames(path: Path, stream_id: str) -> bool:
+    return (frames_folder(path, stream_id) / "index.json").exists()
+
+
+def register_frames(path: Path, spec: StreamSpec, src_ts, files: list[str], media_type: str = "image/jpeg") -> None:
+    """Declare the image files already written in ``frames/<stream>/`` as a frame stream of
+    the episode. Frames can be added to an episode that was imported without them."""
+    path = Path(path)
+    folder = frames_folder(path, spec.id)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "index.json").write_text(json.dumps(
+        {"src_ts": [round(float(t), 4) for t in src_ts], "files": list(files), "media_type": media_type}),
+        encoding="utf-8")
+    meta = json.loads((path / META).read_text(encoding="utf-8"))
+    meta["streams"][spec.id] = {"rate": spec.rate, "channels": [], "kind": "frames"}
+    (path / META).write_text(json.dumps(meta, indent=1), encoding="utf-8")
 
 
 def open_episode(path: Path):

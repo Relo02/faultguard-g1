@@ -5,107 +5,305 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FaultGuard-G1</title>
 <link rel="stylesheet" href="/static/style.css">
+<script type="importmap">{"imports": {"three": "/assets/vendor/three.module.js"}}</script>
 </head>
 <body>
-<header>
-  <h1>FaultGuard-G1</h1>
-  <span id="mode" class="muted"></span>
-  <span class="spacer"></span>
-  <span id="status" class="pill">connecting</span>
-</header>
 
-<nav id="steps" aria-label="Analysis steps">
-  <ol>
-    <li data-step="1"><b>1</b> Recording</li>
-    <li data-step="2"><b>2</b> Discriminator</li>
-    <li data-step="3"><b>3</b> Diagnosis</li>
-    <li data-step="4"><b>4</b> Evidence and records</li>
-  </ol>
-</nav>
+<!-- ───────────── sidebar ───────────── -->
+<aside class="sidebar">
+  <h1 class="brand">Fault<b>Guard</b><small>G1</small></h1>
 
+  <div class="side-title">Main</div>
+  <nav class="side-nav" aria-label="Pages">
+    <a href="#" id="nav-dashboard" data-page="dashboard"><span class="mi" aria-hidden="true">dashboard</span>Dashboard</a>
+    <a href="#" id="nav-evidence" data-page="evidence"><span class="mi" aria-hidden="true">insights</span>Evidence &amp; records</a>
+    <a href="#" id="nav-status" data-page="status"><span class="mi" aria-hidden="true">sensors</span>Recording status</a>
+  </nav>
+
+  <div class="side-title workbench-only">Recording</div>
+  <div id="side-recording" class="side-card workbench-only">
+    <div id="side-rec-name" class="strong">not selected</div>
+    <div id="side-rec-task" class="faint">task: —</div>
+    <button id="open-setup" type="button" class="soft wide">Change</button>
+  </div>
+
+  <div class="side-title">Pipeline</div>
+  <div id="side-pipeline" class="side-list"><span class="none">waiting for a recording</span></div>
+
+  <div class="side-title">Fault records</div>
+  <div id="side-records" class="side-list"><span class="none">none open</span></div>
+
+  <div class="side-foot"><span id="conn-dot" class="dot-status"></span><span id="status">Connecting…</span></div>
+</aside>
+
+<!-- ───────────── main ───────────── -->
 <main>
-  <section id="step1" class="card workbench-only">
-    <h2>1. Choose a task recording</h2>
-    <div class="row">
-      <label>Task <select id="task-filter"><option value="">All tasks</option></select></label>
-      <label class="check"><input type="checkbox" id="held-out-only"> Only recordings held out from training</label>
-      <span id="recording-count" class="muted"></span>
+  <div class="main-scroll">
+    <header class="top">
+      <h2>FaultGuard / <span id="header-context">select a recording</span></h2>
+      <div class="badges">
+        <span id="badge-screen" class="tag" hidden></span>
+        <span id="badge-set" class="tag" hidden></span>
+        <span id="badge-planner" class="tag" hidden></span>
+      </div>
+    </header>
+
+    <!-- ══ dashboard ══ -->
+    <div id="page-dashboard" class="page">
+      <div class="board">
+
+        <div class="left">
+          <section class="panel" aria-labelledby="h-activity">
+            <div class="panel-head">
+              <div><h3 id="h-activity">AGENT ACTIVITY</h3><p>Live stages and tool calls of the orchestrator</p></div>
+              <button id="clear-activity" type="button" class="soft">Clear</button>
+            </div>
+            <ol id="activity" class="log" aria-live="polite"></ol>
+          </section>
+
+          <section class="panel" aria-labelledby="h-flow">
+            <div class="panel-head">
+              <div><h3 id="h-flow">TASK FLOW</h3><p id="flow-goal">From a recording to a grounded report</p></div>
+            </div>
+            <div class="flow-legend">
+              <span><i class="planned"></i>planned</span><span><i class="running"></i>running</span>
+              <span><i class="done"></i>done</span><span><i class="failed"></i>failed</span><span><i class="skipped"></i>skipped</span>
+            </div>
+            <div class="flow-canvas">
+              <ol id="rail" class="flow">
+                <li data-node="recording"><b></b><div><strong>Recording</strong><span>loaded, optionally with an injected fault</span></div></li>
+                <li data-node="discriminator"><b></b><div><strong>Discriminator</strong><span>faulty or healthy? no cause, no place</span></div></li>
+                <li data-node="orchestrator"><b></b><div><strong>Orchestrator</strong><span>chooses tools on the diagnostic server</span><ol id="flow-tools"></ol></div></li>
+                <li data-node="correction"><b></b><div><strong>Corrected run</strong><span>the run rebuilt without the confirmed fault</span></div></li>
+                <li data-node="report"><b></b><div><strong>Grounded report</strong><span>every statement checked against the findings</span></div></li>
+              </ol>
+            </div>
+          </section>
+        </div>
+
+        <section class="panel work">
+          <div class="panel-head tabs-head">
+            <div class="tabs" role="tablist">
+              <button type="button" role="tab" id="tab-chat" data-tab="chat" class="on">CHAT</button>
+              <button type="button" role="tab" id="tab-robot" data-tab="robot" class="workbench-only">ROBOT VIEW</button>
+              <button type="button" role="tab" id="tab-form" data-tab="form">STRUCTURED REQUEST</button>
+            </div>
+            <button id="open-guide" type="button" class="icon" title="How this works"><span class="mi" aria-hidden="true">help_outline</span><span class="sr">How this works</span></button>
+          </div>
+
+          <!-- chat -->
+          <div id="view-chat" class="view">
+            <div id="chat-history" class="chat">
+              <div id="guide" class="guide">
+                <div class="eyebrow">Before you ask</div>
+                <p id="guide-lead"></p>
+                <ol id="guide-steps"></ol>
+                <p class="faint" id="guide-tools"></p>
+              </div>
+              <div id="screen-card" class="bubble bot wide-bubble" hidden>
+                <div class="eyebrow">Discriminator</div>
+                <p id="recording-title" class="faint"></p>
+                <div id="screening"></div>
+                <div class="row">
+                  <button id="diagnose" type="button" class="primary">Ask the orchestrator</button>
+                  <button id="reveal" type="button" class="soft">Reveal what was injected</button>
+                </div>
+                <p id="truth" class="truth" hidden></p>
+              </div>
+              <div id="answers" class="chat-flow"></div>
+              <div id="busy" class="bubble bot typing" hidden><span class="dotty"></span><span class="dotty"></span><span class="dotty"></span><span id="busy-text">Working…</span></div>
+            </div>
+            <div class="composer">
+              <div id="suggestions" class="suggestions"></div>
+              <form id="prompt-form" class="pill-input">
+                <input id="prompt" type="text" autocomplete="off" placeholder="Describe what you see on the robot…" aria-label="Question for the orchestrator">
+                <button class="icon send" title="Send"><span class="mi" aria-hidden="true">send</span><span class="sr">Send</span></button>
+              </form>
+              <p id="composer-note" class="faint"></p>
+            </div>
+          </div>
+
+          <!-- robot view -->
+          <div id="view-robot" class="view" hidden>
+            <div id="viewer-card" data-ready="0">
+              <p id="viewer-note" class="notice" hidden></p>
+              <p id="viewer-wait" class="empty">Choose a recording and the robot replays it here.</p>
+              <div id="viewer-body" hidden>
+                <div id="viewer-stage" tabindex="0" aria-label="3D view of the robot. Drag to orbit, scroll to zoom, right-drag to pan.">
+                  <div id="viewer-progress" class="progress" hidden><i></i><span>Loading the robot model…</span></div>
+                  <div class="legend"><span>fault located here: none</span><i></i><span>confirmed</span></div>
+                  <p class="hint">drag: orbit · scroll: zoom · right-drag: pan</p>
+                </div>
+                <div class="transport">
+                  <button id="viewer-play" type="button" class="primary" aria-pressed="false">Play</button>
+                  <div class="seek"><input id="viewer-seek" type="range" min="0" max="1000" value="0" aria-label="Position in the recording"><div id="viewer-marks"></div></div>
+                  <span id="viewer-time" class="mono faint">0.0 s</span>
+                  <select id="viewer-speed" aria-label="Playback speed"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option></select>
+                  <button id="viewer-reset" type="button" class="soft">Reset view</button>
+                </div>
+                <div class="row toggles">
+                  <label class="check"><input type="checkbox" id="viewer-show-corrected" disabled> <span class="dot corrected"></span> Corrected run</label>
+                  <label class="check"><input type="checkbox" id="viewer-show-original" disabled> <span class="dot original"></span> Original recording</label>
+                  <button id="viewer-reveal" type="button" class="soft" hidden>Reveal the original</button>
+                  <label class="check"><input type="checkbox" id="viewer-overlay"> Overlay the robots</label>
+                  <label class="check" title="Play what the physics simulation computed, instead of the recorded angles"><input type="checkbox" id="viewer-physics" checked disabled> Physics</label>
+                  <label class="check"><input type="checkbox" id="viewer-cloud" checked> Depth cloud</label>
+                  <span id="viewer-cloud-note" class="faint"></span>
+                </div>
+                <div class="row toggles">
+                  <span id="viewer-physics-note" class="faint"></span>
+                </div>
+                <div class="viewer-below">
+                  <div id="viewer-fpv" class="fpv">
+                    <div class="eyebrow">First-person view</div>
+                    <video id="viewer-video" muted playsinline preload="auto"></video>
+                    <p class="faint">The head camera, in step with the replay. It shows the recording as filmed: a fault injected into the telemetry does not appear in it.</p>
+                    <p id="viewer-video-note" class="faint"></p>
+                  </div>
+                  <div>
+                    <div class="eyebrow">Where the orchestrator located the fault</div>
+                    <div id="viewer-findings" class="chips"></div>
+                    <div class="eyebrow gap">Corrected run</div>
+                    <p class="faint">Rebuilt by the correction step from the analysed telemetry only. It never sees the original recording.</p>
+                    <div id="viewer-corrections"></div>
+                    <div class="eyebrow gap">Physics simulation</div>
+                    <p id="viewer-physics-lead" class="faint">Each run is given to the robot's joint controllers in a physics simulation: gravity, inertia, motor torque limits, joint limits and contacts decide what the robot then does.</p>
+                    <div id="viewer-physics-box"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- structured request -->
+          <div id="view-form" class="view" hidden>
+            <div class="pad">
+              <div class="eyebrow">Structured request</div>
+              <p class="faint">Runs the checks you choose directly on the diagnostic server, without the language model. The report is written from the findings by template.</p>
+              <form id="request-form">
+                <div class="row top-align">
+                  <label>Targets <select id="form-targets" multiple size="9"></select></label>
+                  <label>Checks (none selected: screening set) <select id="form-checks" multiple size="9"></select></label>
+                  <div class="col">
+                    <label>Last <span><input id="form-duration" type="number" min="1" step="1" value="30"> s</span></label>
+                    <label>ending <span><input id="form-offset" type="number" min="0" step="1" value="0"> s before now</span></label>
+                    <button class="primary">Run checks</button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
+        </section>
+      </div>
     </div>
-    <div class="table-wrap"><table id="recordings">
-      <thead><tr><th></th><th>Task</th><th>Recording</th><th>Length</th><th>Set</th></tr></thead>
-      <tbody></tbody>
-    </table></div>
-    <fieldset>
-      <legend>Fault to inject into the copy that is analysed</legend>
-      <label class="check"><input type="radio" name="inject" value="none" checked> None: analyse the recording as it is</label>
-      <label class="check"><input type="radio" name="inject" value="random"> Random and hidden: maybe a fault, maybe none (revealed afterwards)</label>
-      <label class="check"><input type="radio" name="inject" value="chosen"> Chosen:</label>
+
+    <!-- ══ evidence and records ══ -->
+    <div id="page-evidence" class="page" hidden>
+      <section class="panel flat">
+        <div class="panel-head"><div><h3>EVIDENCE</h3><p>What the checks measured for one finding</p></div></div>
+        <div class="pad">
+          <p id="evidence-empty" class="empty">Open a finding from a report ("Evidence" or "Plot") to see its signals here.</p>
+          <div id="evidence" hidden>
+            <h4 id="evidence-title"></h4>
+            <canvas id="plot-signal" width="1000" height="220"></canvas>
+            <canvas id="plot-likelihood" width="1000" height="150"></canvas>
+            <p id="evidence-legend" class="faint"></p>
+            <div id="evidence-frames" class="frames"></div>
+            <ul id="evidence-list"></ul>
+          </div>
+        </div>
+      </section>
+      <section class="panel flat">
+        <div class="panel-head"><div><h3>FAULT RECORDS</h3><p>Confirmed faults wait for your decision</p></div></div>
+        <div class="table-wrap"><table id="records">
+          <thead><tr><th>Record</th><th>Component</th><th>Fault</th><th>State</th><th>Opened</th><th>Decision</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </section>
+    </div>
+
+    <!-- ══ recording status ══ -->
+    <div id="page-status" class="page" hidden>
+      <section class="panel flat">
+        <div class="panel-head"><div><h3>STREAMS</h3><p>What the diagnostic server has recorded</p></div></div>
+        <div class="table-wrap"><table id="streams">
+          <thead><tr><th>Stream</th><th>Rate</th><th>Samples</th><th>Invalid</th><th>Recent gaps</th></tr></thead><tbody></tbody>
+        </table></div>
+      </section>
+      <section class="panel flat">
+        <div class="panel-head"><div><h3>SESSION LOG</h3><p>Every request, finding and report of this session</p></div></div>
+        <pre id="log"></pre>
+      </section>
+    </div>
+  </div>
+</main>
+
+<!-- ───────────── setup: what is analysed, before anything is asked ───────────── -->
+<div id="setup-modal" class="modal" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+    <div class="dialog-head">
+      <div>
+        <h3 id="setup-title">Set up the analysis</h3>
+        <p class="faint">Three short steps. Nothing is sent to the orchestrator until you finish them.</p>
+      </div>
+      <button id="close-setup" type="button" class="icon" title="Close"><span class="mi" aria-hidden="true">close</span><span class="sr">Close</span></button>
+    </div>
+    <ol class="wizard" id="wizard">
+      <li data-step="1"><b>1</b>Recording</li>
+      <li data-step="2"><b>2</b>What is analysed</li>
+      <li data-step="3"><b>3</b>What happens next</li>
+    </ol>
+
+    <div class="wizard-step" data-step="1">
+      <div class="row">
+        <label>Task <select id="task-filter"><option value="">All tasks</option></select></label>
+        <label class="check"><input type="checkbox" id="held-out-only"> Only recordings held out from training</label>
+        <span id="recording-count" class="faint"></span>
+      </div>
+      <div class="table-wrap tall"><table id="recordings">
+        <thead><tr><th></th><th>Task</th><th>Recording</th><th>Length</th><th>Set</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <p class="faint">A priori nobody knows whether a recording is faulty: that is what the next steps find out.</p>
+    </div>
+
+    <div class="wizard-step" data-step="2" hidden>
+      <div class="options">
+        <label class="option"><input type="radio" name="inject" value="none" checked>
+          <span><strong>As recorded</strong><em>Analyse the recording exactly as it was made.</em></span></label>
+        <label class="option"><input type="radio" name="inject" value="random">
+          <span><strong>Hidden test</strong><em>Maybe a fault is injected, maybe none. You find out only when you ask to reveal it.</em></span></label>
+        <label class="option"><input type="radio" name="inject" value="chosen">
+          <span><strong>Fault of your choice</strong><em>Corrupt one signal of the copy that is analysed, to see whether it is found.</em></span></label>
+      </div>
       <div id="chosen" class="row indent" hidden>
         <label>Fault <select id="inject-type"></select></label>
         <label>Component <select id="inject-target"></select></label>
-        <label>Starts at <input id="inject-onset" type="number" min="0" step="0.5" value="3"> s</label>
-        <p id="inject-help" class="muted"></p>
+        <label>Starts at <span><input id="inject-onset" type="number" min="0" step="0.5" value="3"> s</span></label>
+        <p id="inject-help" class="faint"></p>
       </div>
-    </fieldset>
-    <button id="analyze" class="primary" disabled>Analyse recording</button>
-    <span id="analyze-note" class="muted"></span>
-  </section>
-
-  <section id="step2" class="card workbench-only" hidden>
-    <h2>2. Discriminator: is anything wrong?</h2>
-    <p id="recording-title" class="muted"></p>
-    <div id="screening"></div>
-    <div class="row">
-      <button id="diagnose" class="primary">Ask the orchestrator</button>
-      <button id="reveal">Reveal what was injected</button>
     </div>
-    <p id="truth" class="truth" hidden></p>
-  </section>
 
-  <section id="step3" class="card">
-    <h2><span class="workbench-only">3. </span>Diagnosis: which fault, and where?</h2>
-    <form id="prompt-form" class="row">
-      <input id="prompt" type="text" autocomplete="off" placeholder="Ask about the robot, e.g. the right arm is shaking, what is wrong?">
-      <button class="primary">Ask</button>
-    </form>
-    <p id="busy" class="muted" hidden>Working…</p>
-    <div id="answer"></div>
-    <details id="form-box">
-      <summary>Structured request (no language model)</summary>
-      <form id="request-form">
-        <div class="row">
-          <label>Targets <select id="form-targets" multiple size="6"></select></label>
-          <label>Checks (none selected: screening set) <select id="form-checks" multiple size="6"></select></label>
-          <div class="col">
-            <label>Last <input id="form-duration" type="number" min="1" step="1" value="30"> s</label>
-            <label>ending <input id="form-offset" type="number" min="0" step="1" value="0"> s before now</label>
-            <button>Run checks</button>
-          </div>
-        </div>
-      </form>
-    </details>
-  </section>
-
-  <section id="step4" class="card">
-    <h2><span class="workbench-only">4. </span>Evidence and fault records</h2>
-    <div id="evidence" hidden>
-      <h3 id="evidence-title"></h3>
-      <canvas id="plot-signal" width="1000" height="220"></canvas>
-      <canvas id="plot-likelihood" width="1000" height="150"></canvas>
-      <p id="evidence-legend" class="muted"></p>
-      <ul id="evidence-list"></ul>
+    <div class="wizard-step" data-step="3" hidden>
+      <ol class="next-steps">
+        <li><span class="mi" aria-hidden="true">rule</span><div><strong>The discriminator screens the recording.</strong> It answers only "faulty" or "healthy", from the trajectories alone. It does not know the cause or the place, and never sees the original of an altered recording.</div></li>
+        <li><span class="mi" aria-hidden="true">hub</span><div><strong>If it is flagged, the orchestrator is asked.</strong> It works through the tool server (MCP): it reads the robot's topology, chooses fault checks, runs them and reads the findings. <span id="setup-tools"></span></div></li>
+        <li><span class="mi" aria-hidden="true">lock</span><div><strong>It can only read.</strong> No tool moves the robot or changes a fault record: confirmed faults wait for your Accept or Dismiss.</div></li>
+        <li><span class="mi" aria-hidden="true">view_in_ar</span><div><strong>You see the result three ways.</strong> A report whose statements are checked against the findings, the robot replaying the run with the fault located on it, and the run rebuilt without the fault.</div></li>
+      </ol>
+      <p id="setup-summary" class="summary"></p>
     </div>
-    <h3>Fault records</h3>
-    <div class="table-wrap"><table id="records">
-      <thead><tr><th>Record</th><th>Component</th><th>Fault</th><th>State</th><th>Opened</th><th>Decision</th></tr></thead>
-      <tbody></tbody>
-    </table></div>
-    <details id="status-box"><summary>Recording status</summary><div class="table-wrap"><table id="streams">
-      <thead><tr><th>Stream</th><th>Rate</th><th>Samples</th><th>Invalid</th><th>Recent gaps</th></tr></thead><tbody></tbody>
-    </table></div></details>
-    <details id="log-box"><summary>Session log</summary><pre id="log"></pre></details>
-  </section>
-</main>
+
+    <div class="dialog-foot">
+      <span id="analyze-note" class="faint"></span>
+      <button id="setup-back" type="button" class="soft">Back</button>
+      <button id="setup-next" type="button" class="primary" disabled>Next</button>
+      <button id="analyze" type="button" class="primary" hidden>Start the analysis</button>
+    </div>
+  </div>
+</div>
+
 <script src="/static/app.js"></script>
+<script type="module" src="/static/viewer.js"></script>
 </body>
 </html>

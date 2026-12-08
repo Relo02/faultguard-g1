@@ -14,6 +14,7 @@ from .conversation import (
     FormDefaults,
     Refusal,
     Unavailable,
+    VisualCheck,
 )
 from .finding import (
     EvidenceItem,

@@ -1,0 +1,36 @@
+# Physics simulation of the Unitree G1 with Dex3 hands for the robot viewer (MuJoCo).
+# The joints are driven the way the robot drives them: a position controller per joint
+# (torque = kp * (target - angle) - kd * velocity), limited to the motor's torque range that
+# the robot description declares. Gravity, inertia, joint limits and contacts (floor, and the
+# robot with itself) are simulated.
+model: g1_29dof_with_hand_rev_1_0.xml      # in <data>/assets/g1, fetched by `fg assets fetch`
+timestep: 0.002                            # seconds; 500 Hz
+solver_iterations: 50                      # per step; the result does not change above about 20
+integrator: implicitfast                   # the controllers' damping is integrated implicitly
+# How the pelvis moves:
+#   recorded - it follows the pose recorded by the robot's odometry (a stiff constraint). The
+#              recordings hold no commands of the legs: they were driven by the robot's own
+#              balance controller, which is not part of the data, so balance cannot be replayed.
+#   fixed    - held at standing height (used when a recording has no base pose).
+#   free     - nothing holds it. Without the balance controller the robot falls: for study only.
+base: recorded
+base_solref: [0.01, 1.0]                   # stiffness of the constraint on the pelvis (time constant, damping ratio)
+settle_s: 0.5                              # time simulated at the first pose before the run starts
+# Controller gains, by joint name (first matching pattern). Values of Unitree's own examples
+# for the G1 (legs: unitree_rl_gym; arms: teleoperation stack) and the Dex3 hand.
+gains:
+  - {match: "hip_(pitch|roll|yaw)", kp: 100.0, kd: 2.0}
+  - {match: "knee", kp: 150.0, kd: 4.0}
+  - {match: "ankle", kp: 40.0, kd: 2.0}
+  - {match: "waist", kp: 200.0, kd: 5.0}
+  - {match: "shoulder|elbow", kp: 80.0, kd: 3.0}
+  - {match: "wrist", kp: 40.0, kd: 1.5}
+  - {match: "hand", kp: 1.5, kd: 0.1}
+  - {match: ".*", kp: 40.0, kd: 1.0}
+# Reflected inertia of the motors (kg m2), which the description leaves at zero.
+armature:
+  - {match: "hip|knee|waist", value: 0.02}
+  - {match: "ankle|shoulder|elbow", value: 0.01}
+  - {match: "wrist", value: 0.005}
+  - {match: "hand", value: 0.0005}
+  - {match: ".*", value: 0.005}

@@ -12,11 +12,12 @@ into which labelled faults are injected by corrupting the time series each fault
 ## The sequence
 
 ```
- 1 recording            2 discriminator          3 orchestrator + tools (MCP)        4 operator
- a task recording   ->  binary classifier of  -> which fault, and where:          -> evidence plots,
- (as it is, or with     the trajectories:        get_robot_topology,                 fault records,
- a fault injected)      faulty / healthy         list_fault_checks, run_diagnosis…   accept / dismiss
-                        no cause, no location    grounded report
+ 1 recording          2 discriminator        3 orchestrator + tools (MCP)     4 robot viewer         5 operator
+ a task recording ->  binary classifier  ->  which fault, and where:       -> the run replayed in -> evidence plots,
+ (as it is, or with   of the trajectories:   get_robot_topology,              3D: analysed, with     fault records,
+ a fault injected)    faulty / healthy       list_fault_checks,               the fault located,     accept / dismiss
+                      no cause, no place     run_diagnosis…, then             next to the corrected
+                                             simulate_correction              run
 ```
 
 * The **discriminator** sees only the trajectories of the recording it is given. It never
@@ -26,16 +27,22 @@ into which labelled faults are injected by corrupting the time series each fault
   only yes/no) and judged on recordings held out by episode.
 * Only flagged recordings reach the **orchestrator**, which finds the kind of fault and the
   component through the tool server, exactly as it would on a live robot.
+* Once a fault is confirmed, the orchestrator calls **`simulate_correction`**: the run is
+  rebuilt without that fault from the analysed telemetry alone (the joint's command, its own
+  behaviour before the fault, its calibration). It never sees the original recording, so how
+  close the corrected run comes to the original is a result, not an input.
 
 ## Quick start
 
 ```bash
-python -m pip install -e ".[dev,datasets]"        # add ,llm for the Claude planner
+python -m pip install -e ".[dev,datasets,sim]"    # sim: physics of the robot viewer; add ,llm for the Claude planner
 export FG_DATA_DIR=./data                         # default: the per-user data directory of the OS
 
 fg episodes fetch --limit 36 --min-s 20           # real G1 recordings (low-dimensional columns only)
 fg train                                          # calibration + models, on the training split
-fg workbench --planner rule_based                 # http://127.0.0.1:8080 : the four steps above
+fg assets fetch                                   # robot model (viewer and physics), 3D library, icon font (about 30 MB, once)
+fg episodes fetch --existing --frames             # camera video (and the base pose, for the physics) of the imported recordings
+fg workbench --planner rule_based                 # http://127.0.0.1:8080 : setup dialog, then the dashboard
 ```
 
 Without any dataset: `fg episodes synth synthetic/ep-0` (repeat with other names and
@@ -58,6 +65,109 @@ The language-model planner uses Claude through the official SDK (`pip install -e
 then `ant auth login` or `ANTHROPIC_API_KEY`); `orchestrator.llm.provider: openai_compatible`
 is there for other or local models. With `--planner rule_based` no model is needed, and
 when the model is unavailable the system falls back to it by itself.
+
+### The interface
+
+The page opens on a setup dialog: choose a recording, choose what is analysed (as recorded,
+a hidden test, or a fault you inject), and read what will happen. Nothing reaches the
+orchestrator before that. The dashboard then shows, side by side:
+
+- **AGENT ACTIVITY**: the stages and every tool call of the orchestrator, as they happen;
+- **TASK FLOW**: recording, discriminator, orchestrator (with its tool calls), corrected run, report;
+- **CHAT**: a guide of the next step, the discriminator's answer, your prompts and the grounded reports;
+- **ROBOT VIEW** and **STRUCTURED REQUEST** as further tabs; evidence plots, fault records and
+  stream status are on their own pages in the sidebar.
+
+### Robot viewer
+
+The ROBOT VIEW tab of the workbench replays the recording on the Unitree G1 model with Dex3 hands, in
+real time, in a scene you can orbit (drag), zoom (scroll) and pan (right-drag):
+
+- **Analysed run**: the recording as analysed. The links where the orchestrator located a
+  fault are coloured by the fault likelihood of the checks as the replay advances, and stay
+  marked from the moment the fault was suspected (amber) or confirmed (red).
+- **Corrected run**: the orchestrator's correction, next to it or overlaid on it.
+- **Original recording**: the recording before any injection, once you reveal it. For each
+  correction the panel then shows how much of the fault's deviation it removed.
+- **Depth cloud** of the head camera, attached to the analysed robot, and below the scene
+  the **first-person video** in step with the replay.
+
+Opening the page with `#viewer=12.5` shows the viewer paused at that second.
+
+```bash
+fg episodes fetch --index 7080 --frames --depth   # depth is one 190 MB column per recording: import it where wanted
+```
+
+#### Physics
+
+With **Physics** ticked (the default once `mujoco` is installed) the robots do not replay
+angles: each run is simulated in MuJoCo, at 500 Hz, on Unitree's own model of the G1 with
+Dex3 hands. The run's joint trajectory is given to a position controller per joint (the
+robot's gains, `src/fg/config/physics_g1.yaml`), and gravity, link inertia, motor torque
+limits, joint limits and contacts (feet on the floor, the robot with itself) decide the
+motion you see. The pelvis follows the pose recorded by the robot's odometry, so the robot
+walks through the scene and the view follows it.
+
+The panel reports, per run, how closely the joints reach their targets, which motors hit
+their torque limit, how often the robot touches itself, and how far apart the runs carry
+the hands. On ep-007080 with the right elbow stuck from 4 s: the analysed run saturates
+the right shoulder and wrist motors and its right hand ends up 14 cm (RMS) from the
+original's; the corrected run saturates nothing and stays within 1.8 cm.
+
+Limits of the simulation, stated plainly:
+
+- **Balance is not re-simulated.** The recordings hold no leg commands: the legs were driven
+  by the robot's own balance controller, which is not in the data. The pelvis is therefore
+  constrained to the recorded odometry. With `base: free` in the configuration nothing holds
+  it and the robot falls within seconds (there is a test for exactly that).
+- The analysed run is the *telemetry* driven through physics. For a sensor fault (a frozen
+  or noisy encoder) that is the motion the readings claim, not the motion the robot made.
+- Collision shapes are convex approximations of the links, slightly larger than the robot:
+  in fault-free recordings the right arm already "touches" the torso about a third of the time.
+- Objects of the scene (the desk, the tray) are not simulated: the hands close on nothing.
+- The floor's height is not in the odometry; it is set so that the lower foot stands on it.
+
+What to keep in mind:
+
+- Without the physics engine (`pip install -e ".[sim]"`) or with **Physics** unticked, the
+  recorded angles are replayed in place: the pelvis does not move and nothing is simulated.
+- The model, its meshes and three.js are downloaded into `<data>/assets` by `fg assets fetch`
+  (Unitree's G1 description is BSD-3-Clause, three.js is MIT); they are not part of this
+  repository.
+- The dataset does not document the camera intrinsics. The layout assumes those of a
+  RealSense D435, which put the floor at height 0 and desks at 0.7-0.8 m in the robot's
+  frame; point colours come from the video and are approximate.
+- Video and depth show the recording as filmed. A fault injected into the telemetry is in
+  the analysed robot's motion, not in the pictures.
+
+### Camera frames and the language model
+
+```bash
+fg episodes fetch --existing --frames             # add head-camera pictures (2 per second) to the imported recordings
+fg workbench --images                             # let the language model see them
+```
+
+`--frames` takes the pictures from the episode videos with ffmpeg (shipped by the
+`datasets` extra). They are always shown to the operator in the evidence view. They reach
+the language model only with `--images` (or `tools.allow_images: true`), because that sends
+pictures to the model provider.
+
+With pictures, the model adds a **camera cross-check** to its report: for every confirmed
+or suspected finding, whether the pictures of that interval agree, disagree or cannot show
+it, with one sentence on what is visible. It is displayed next to the verdicts and never
+changes them: verdict, fault type and location still come only from the checks. Camera
+remarks are dropped if no picture was actually delivered for the prompt, or if they refer
+to a finding that is not in the report.
+
+What it can and cannot tell on this data:
+
+- The pictures are the recording as filmed. A fault injected into the telemetry is not in
+  them, so on injected faults the camera shows a healthy robot. That is the right picture
+  for sensor and stream faults (the robot moves normally while its readings are wrong) and
+  the wrong one for injected actuator faults (stuck joint, oscillation), which would be
+  visible on a real robot.
+- The camera is the robot's own view: hands, forearms and the workspace. Legs, waist and
+  shoulders are out of frame, and two pictures per second cannot show noise or vibration.
 
 ## Architecture
 
@@ -98,14 +208,19 @@ untouched), screens each with the discriminator and runs the orchestrator
 | Diagnostic stage | injected fault detected on the right component | 34 of 45 (0.76) |
 | Diagnostic stage | fault type right, when detected | 0.94 |
 | Diagnostic stage | faults confirmed where none was injected | 0 |
-| Orchestrator | answers naming the right fault and place | 28 of 38 (0.74) |
-| Whole sequence | cases handled correctly | 43 of 60 (0.72) |
-| Orchestrator | median machine time per answer | 0.67 s |
+| Orchestrator | answers naming the right fault and place | 29 of 38 (0.76) |
+| Whole sequence | cases handled correctly | 44 of 60 (0.73) |
+| Orchestrator | median machine time per answer | 0.89 s |
 
 Detected / injected per fault type: stream gap 4/4, stream latency 5/5,
 timestamp anomaly 4/4, tactile dropout 4/4, encoder noise 3/3, frozen encoder
 2/2, range violation 2/2, spikes 2/2, encoder offset 2/4, IMU inconsistency
 2/4, stuck joint 2/4, oscillation 1/2, sluggish tracking 1/5.
+
+Correction step, on one held-out recording with one injected fault each (share of the
+fault's deviation from the original that the corrected run removes): range violation 0.99,
+encoder offset 0.93, oscillation 0.89, frozen encoder 0.88, sluggish tracking 0.85, stuck
+joint 0.79, spikes 0.57, encoder noise 0.52. These are single cases, not campaign averages.
 
 Known limits:
 
@@ -116,12 +231,17 @@ Known limits:
   fault-free recordings too.
 - Encoder offset is only judged while the joint is settled; the IMU tolerance
   is loose.
+- The correction rebuilds stuck, frozen and sluggish joints from their command, so it shows
+  the motion that was asked for, not a physical simulation: no dynamics, contacts or loads.
+  Only confirmed faults are corrected, and faults outside the joints (IMU, tactile, stream
+  timing) leave the motion unchanged.
 - The numbers come from 36 recordings and injected faults, not from faults that
   happened on a robot. The sample is small; a different case draw moved
   discriminator recall between 0.81 and 0.90.
-- The tactile column mapping is an assumption, camera frames are not imported,
-  and the live G1 adapter and the Claude language-model planner have not been
-  run (no robot, no API key in this setup).
+- The tactile column mapping is an assumption, and the live G1 adapter and the
+  Claude language-model planner (including its camera cross-check) have not
+  been run against the real model or robot: the model side is tested with
+  scripted replies only.
 
 ## Extending
 

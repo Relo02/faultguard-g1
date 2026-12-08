@@ -8,12 +8,24 @@ from .common import Model, RecordState
 from .request import IntervalSpec
 
 
+FRAMES_WITH_IMAGES = "with images"  # end of the trace line of get_recent_frames when pictures were returned
+
+
 class TopologyInput(Model):
     region: str | None = Field(None, description="Region name; omit for the whole robot.")
 
 
 class FramesInput(Model):
-    n: int = Field(2, ge=1, le=4, description="Number of most recent camera frames.")
+    n: int = Field(2, ge=1, le=8, description="Number of camera frames.")
+    interval: IntervalSpec | None = Field(
+        None, description="Take the frames spread evenly over this interval (given like the interval of "
+                          "run_diagnosis) instead of the most recent ones.")
+
+
+class CorrectionInput(Model):
+    finding_ids: list[str] = Field(
+        default_factory=list,
+        description="Findings to correct; empty for every CONFIRMED finding of this prompt.")
 
 
 class CatalogueInput(Model):

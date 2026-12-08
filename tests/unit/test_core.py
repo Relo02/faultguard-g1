@@ -83,3 +83,41 @@ def test_reorder_buffer_releases_in_source_order(items):
     times = [s.src_ts for s in out]
     assert times == sorted(times)
     assert len({s.seq for s in out}) == len(out)
+
+
+def test_model_file_is_loaded_once_and_seen_by_every_thread(monkeypatch, tmp_path):
+    """Regression: checks run on several threads; while one thread was reading the model
+    file the others got no model and reported 'model not trained'."""
+    import threading
+    import time
+
+    from fg.core import checks
+
+    loads = []
+
+    def slow_load(models_dir, name):
+        loads.append(name)
+        time.sleep(0.05)
+        return {"ready": True}
+
+    monkeypatch.setattr(checks, "load_model", slow_load)
+
+    class Probe(checks.MLCheck):
+        model_file = "probe.joblib"
+
+        def score(self, c, w):  # pragma: no cover - not called
+            raise NotImplementedError
+
+        def explain(self, c, w, s):  # pragma: no cover - not called
+            return ""
+
+    probe = Probe.__new__(Probe)
+    probe.ctx = type("Ctx", (), {"models_dir": tmp_path})()
+    probe.params, probe._model, probe._loaded = {}, None, False
+    seen = []
+    threads = [threading.Thread(target=lambda: seen.append(probe.model())) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert seen == [{"ready": True}] * 8 and loads == ["probe.joblib"]
