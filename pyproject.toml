@@ -1,0 +1,91 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "faultguard-g1"
+version = "0.1.0"
+description = "On-demand, prompt-driven diagnostic assistant for a Unitree G1 humanoid robot"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=1.26",
+  "scipy>=1.11",
+  "scikit-learn>=1.4",
+  "joblib>=1.3",
+  "pydantic>=2.6",
+  "PyYAML>=6",
+  "threadpoolctl>=3",
+  "mcp>=2.0",
+  "fastapi>=0.110",
+  "uvicorn>=0.29",
+  "websockets>=12",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "hypothesis>=6", "import-linter>=2", "coverage>=7"]
+datasets = ["pyarrow>=15", "huggingface_hub>=0.23"]
+g1 = ["unitree_sdk2py"]
+llm = ["anthropic>=1.0"]
+
+[project.scripts]
+fg = "fg.cli:main"
+
+# Third-party packages can add checks, tools, injectors, adapters, LLM providers or a
+# platform (operating system) by exposing a module here; it is imported at start-up.
+[project.entry-points."faultguard.plugins"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+fg = ["config/*.yaml", "server/gateway/static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-q"
+
+[tool.coverage.run]
+source = ["fg.server"]
+
+# Architecture conformance (DD 5.3.1). Run with: lint-imports
+[tool.importlinter]
+root_package = "fg"
+# annotations name interfaces of other packages; only imports that run are dependencies
+exclude_type_checking_imports = true
+
+[[tool.importlinter.contracts]]
+name = "IC1 - the agent host never imports the trusted core"
+type = "forbidden"
+source_modules = ["fg.orchestrator"]
+forbidden_modules = ["fg.server", "fg.harness"]
+
+[[tool.importlinter.contracts]]
+name = "IC2 - the assistant never imports the validation harness"
+type = "forbidden"
+source_modules = ["fg.server", "fg.orchestrator", "fg.core", "fg.schemas"]
+forbidden_modules = ["fg.harness"]
+
+[[tool.importlinter.contracts]]
+name = "IC3a - the recorder contains no diagnostic logic"
+type = "forbidden"
+source_modules = ["fg.server.recorder", "fg.server.sources"]
+forbidden_modules = ["fg.server.stage", "fg.server.tools", "fg.server.reports", "fg.server.records", "fg.server.gateway"]
+
+[[tool.importlinter.contracts]]
+name = "IC3b - check plugins depend only on the shared kernel"
+type = "forbidden"
+source_modules = ["fg.server.stage.checks"]
+forbidden_modules = ["fg.server.recorder", "fg.server.tools", "fg.server.reports", "fg.server.records", "fg.server.gateway", "fg.server.sources", "fg.server.app", "fg.orchestrator"]
+
+[[tool.importlinter.contracts]]
+name = "IC4 - only the tool server, the gateway and the composition root reach the stage"
+type = "forbidden"
+source_modules = ["fg.server.reports", "fg.server.records", "fg.server.recorder", "fg.server.sources", "fg.server.repository"]
+forbidden_modules = ["fg.server.stage"]
+
+[[tool.importlinter.contracts]]
+name = "Layers - schemas below core below the processes"
+type = "layers"
+layers = ["fg.cli", "fg.harness", "fg.server | fg.orchestrator", "fg.core", "fg.schemas"]

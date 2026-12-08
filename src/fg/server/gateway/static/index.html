@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FaultGuard-G1</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>FaultGuard-G1</h1>
+  <span id="mode" class="muted"></span>
+  <span class="spacer"></span>
+  <span id="status" class="pill">connecting</span>
+</header>
+
+<nav id="steps" aria-label="Analysis steps">
+  <ol>
+    <li data-step="1"><b>1</b> Recording</li>
+    <li data-step="2"><b>2</b> Discriminator</li>
+    <li data-step="3"><b>3</b> Diagnosis</li>
+    <li data-step="4"><b>4</b> Evidence and records</li>
+  </ol>
+</nav>
+
+<main>
+  <section id="step1" class="card workbench-only">
+    <h2>1. Choose a task recording</h2>
+    <div class="row">
+      <label>Task <select id="task-filter"><option value="">All tasks</option></select></label>
+      <label class="check"><input type="checkbox" id="held-out-only"> Only recordings held out from training</label>
+      <span id="recording-count" class="muted"></span>
+    </div>
+    <div class="table-wrap"><table id="recordings">
+      <thead><tr><th></th><th>Task</th><th>Recording</th><th>Length</th><th>Set</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <fieldset>
+      <legend>Fault to inject into the copy that is analysed</legend>
+      <label class="check"><input type="radio" name="inject" value="none" checked> None: analyse the recording as it is</label>
+      <label class="check"><input type="radio" name="inject" value="random"> Random and hidden: maybe a fault, maybe none (revealed afterwards)</label>
+      <label class="check"><input type="radio" name="inject" value="chosen"> Chosen:</label>
+      <div id="chosen" class="row indent" hidden>
+        <label>Fault <select id="inject-type"></select></label>
+        <label>Component <select id="inject-target"></select></label>
+        <label>Starts at <input id="inject-onset" type="number" min="0" step="0.5" value="3"> s</label>
+        <p id="inject-help" class="muted"></p>
+      </div>
+    </fieldset>
+    <button id="analyze" class="primary" disabled>Analyse recording</button>
+    <span id="analyze-note" class="muted"></span>
+  </section>
+
+  <section id="step2" class="card workbench-only" hidden>
+    <h2>2. Discriminator: is anything wrong?</h2>
+    <p id="recording-title" class="muted"></p>
+    <div id="screening"></div>
+    <div class="row">
+      <button id="diagnose" class="primary">Ask the orchestrator</button>
+      <button id="reveal">Reveal what was injected</button>
+    </div>
+    <p id="truth" class="truth" hidden></p>
+  </section>
+
+  <section id="step3" class="card">
+    <h2><span class="workbench-only">3. </span>Diagnosis: which fault, and where?</h2>
+    <form id="prompt-form" class="row">
+      <input id="prompt" type="text" autocomplete="off" placeholder="Ask about the robot, e.g. the right arm is shaking, what is wrong?">
+      <button class="primary">Ask</button>
+    </form>
+    <p id="busy" class="muted" hidden>Working…</p>
+    <div id="answer"></div>
+    <details id="form-box">
+      <summary>Structured request (no language model)</summary>
+      <form id="request-form">
+        <div class="row">
+          <label>Targets <select id="form-targets" multiple size="6"></select></label>
+          <label>Checks (none selected: screening set) <select id="form-checks" multiple size="6"></select></label>
+          <div class="col">
+            <label>Last <input id="form-duration" type="number" min="1" step="1" value="30"> s</label>
+            <label>ending <input id="form-offset" type="number" min="0" step="1" value="0"> s before now</label>
+            <button>Run checks</button>
+          </div>
+        </div>
+      </form>
+    </details>
+  </section>
+
+  <section id="step4" class="card">
+    <h2><span class="workbench-only">4. </span>Evidence and fault records</h2>
+    <div id="evidence" hidden>
+      <h3 id="evidence-title"></h3>
+      <canvas id="plot-signal" width="1000" height="220"></canvas>
+      <canvas id="plot-likelihood" width="1000" height="150"></canvas>
+      <p id="evidence-legend" class="muted"></p>
+      <ul id="evidence-list"></ul>
+    </div>
+    <h3>Fault records</h3>
+    <div class="table-wrap"><table id="records">
+      <thead><tr><th>Record</th><th>Component</th><th>Fault</th><th>State</th><th>Opened</th><th>Decision</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <details id="status-box"><summary>Recording status</summary><div class="table-wrap"><table id="streams">
+      <thead><tr><th>Stream</th><th>Rate</th><th>Samples</th><th>Invalid</th><th>Recent gaps</th></tr></thead><tbody></tbody>
+    </table></div></details>
+    <details id="log-box"><summary>Session log</summary><pre id="log"></pre></details>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

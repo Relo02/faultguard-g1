@@ -1,0 +1,536 @@
+# Unitree G1 topology used by FaultGuard-G1 (29 body joints + 2 x 7 hand joints).
+# Stream layout follows the Humanoid Everyday recordings (config/dataset_humanoid_everyday.yaml
+# maps the dataset's columns to these streams): commanded targets exist for arm and hand
+# joints only (DA2); each hand has 9 pressure pads. Joint limits are approximate values in radians; adjust them
+# to the robot's URDF before using the range check on a real robot.
+robot: unitree_g1
+regions:
+  left_arm:
+    label: left arm
+    aliases: [left arm, L arm, left shoulder, left elbow, left wrist]
+  left_hand:
+    label: left hand
+    aliases: [left hand, left gripper, left fingers]
+  right_arm:
+    label: right arm
+    aliases: [right arm, R arm, right shoulder, right elbow, right wrist]
+  right_hand:
+    label: right hand
+    aliases: [right hand, right gripper, right fingers]
+  legs:
+    label: legs
+    aliases: [legs, leg, left leg, right leg, knee, hip, ankle, walk, walking, gait]
+  waist:
+    label: waist
+    aliases: [waist, torso, trunk, lean, leaning]
+streams:
+  left_arm_state:
+    rate: 30.0
+    kind: joint_state
+    region: left_arm
+    channels: [left_shoulder_pitch, left_shoulder_roll, left_shoulder_yaw, left_elbow, left_wrist_roll, left_wrist_pitch, left_wrist_yaw]
+  left_arm_cmd:
+    rate: 30.0
+    kind: joint_command
+    region: left_arm
+    channels: [left_shoulder_pitch, left_shoulder_roll, left_shoulder_yaw, left_elbow, left_wrist_roll, left_wrist_pitch, left_wrist_yaw]
+  left_hand_state:
+    rate: 30.0
+    kind: joint_state
+    region: left_hand
+    channels: [left_hand_thumb_0, left_hand_thumb_1, left_hand_thumb_2, left_hand_middle_0, left_hand_middle_1, left_hand_index_0, left_hand_index_1]
+  left_hand_cmd:
+    rate: 30.0
+    kind: joint_command
+    region: left_hand
+    channels: [left_hand_thumb_0, left_hand_thumb_1, left_hand_thumb_2, left_hand_middle_0, left_hand_middle_1, left_hand_index_0, left_hand_index_1]
+  left_hand_pressure:
+    rate: 30.0
+    kind: pressure
+    region: left_hand
+    channels: [pad_1, pad_2, pad_3, pad_4, pad_5, pad_6, pad_7, pad_8, pad_9]
+  right_arm_state:
+    rate: 30.0
+    kind: joint_state
+    region: right_arm
+    channels: [right_shoulder_pitch, right_shoulder_roll, right_shoulder_yaw, right_elbow, right_wrist_roll, right_wrist_pitch, right_wrist_yaw]
+  right_arm_cmd:
+    rate: 30.0
+    kind: joint_command
+    region: right_arm
+    channels: [right_shoulder_pitch, right_shoulder_roll, right_shoulder_yaw, right_elbow, right_wrist_roll, right_wrist_pitch, right_wrist_yaw]
+  right_hand_state:
+    rate: 30.0
+    kind: joint_state
+    region: right_hand
+    channels: [right_hand_thumb_0, right_hand_thumb_1, right_hand_thumb_2, right_hand_middle_0, right_hand_middle_1, right_hand_index_0, right_hand_index_1]
+  right_hand_cmd:
+    rate: 30.0
+    kind: joint_command
+    region: right_hand
+    channels: [right_hand_thumb_0, right_hand_thumb_1, right_hand_thumb_2, right_hand_middle_0, right_hand_middle_1, right_hand_index_0, right_hand_index_1]
+  right_hand_pressure:
+    rate: 30.0
+    kind: pressure
+    region: right_hand
+    channels: [pad_1, pad_2, pad_3, pad_4, pad_5, pad_6, pad_7, pad_8, pad_9]
+  legs_state:
+    rate: 30.0
+    kind: joint_state
+    region: legs
+    channels: [left_hip_pitch, left_hip_roll, left_hip_yaw, left_knee, left_ankle_pitch, left_ankle_roll, right_hip_pitch, right_hip_roll, right_hip_yaw, right_knee, right_ankle_pitch, right_ankle_roll]
+  waist_state:
+    rate: 30.0
+    kind: joint_state
+    region: waist
+    channels: [waist_yaw, waist_roll, waist_pitch]
+  imu:
+    rate: 30.0
+    kind: imu
+    region: waist
+    channels: [gyro_x, gyro_y, gyro_z, accel_x, accel_y, accel_z]
+  odometry:
+    rate: 30.0
+    kind: odometry
+    region: legs
+    channels: [x, y, z, vx, vy, vz]
+  camera:
+    rate: 30.0
+    kind: frames
+    region: null
+    channels: []
+joints:
+  left_shoulder_pitch:
+    region: left_arm
+    class: arm_joint
+    label: left shoulder pitch joint
+    aliases: [left shoulder pitch, L shoulder pitch]
+    lower: -3.09
+    upper: 2.67
+    vmax: 20.0
+    angle: [left_arm_state, 0]
+    command: [left_arm_cmd, 0]
+  left_shoulder_roll:
+    region: left_arm
+    class: arm_joint
+    label: left shoulder roll joint
+    aliases: [left shoulder roll, L shoulder roll]
+    lower: -1.59
+    upper: 2.25
+    vmax: 20.0
+    angle: [left_arm_state, 1]
+    command: [left_arm_cmd, 1]
+  left_shoulder_yaw:
+    region: left_arm
+    class: arm_joint
+    label: left shoulder yaw joint
+    aliases: [left shoulder yaw, L shoulder yaw]
+    lower: -2.62
+    upper: 2.62
+    vmax: 20.0
+    angle: [left_arm_state, 2]
+    command: [left_arm_cmd, 2]
+  left_elbow:
+    region: left_arm
+    class: arm_joint
+    label: left elbow joint
+    aliases: [left elbow, L elbow]
+    lower: -1.05
+    upper: 2.09
+    vmax: 20.0
+    angle: [left_arm_state, 3]
+    command: [left_arm_cmd, 3]
+  left_wrist_roll:
+    region: left_arm
+    class: arm_joint
+    label: left wrist roll joint
+    aliases: [left wrist roll, L wrist roll]
+    lower: -1.97
+    upper: 1.97
+    vmax: 20.0
+    angle: [left_arm_state, 4]
+    command: [left_arm_cmd, 4]
+  left_wrist_pitch:
+    region: left_arm
+    class: arm_joint
+    label: left wrist pitch joint
+    aliases: [left wrist pitch, L wrist pitch]
+    lower: -1.61
+    upper: 1.61
+    vmax: 20.0
+    angle: [left_arm_state, 5]
+    command: [left_arm_cmd, 5]
+  left_wrist_yaw:
+    region: left_arm
+    class: arm_joint
+    label: left wrist yaw joint
+    aliases: [left wrist yaw, L wrist yaw]
+    lower: -1.61
+    upper: 1.61
+    vmax: 20.0
+    angle: [left_arm_state, 6]
+    command: [left_arm_cmd, 6]
+  left_hand_thumb_0:
+    region: left_hand
+    class: hand_joint
+    label: left hand thumb 0 joint
+    aliases: [left hand thumb 0]
+    lower: -1.05
+    upper: 1.05
+    vmax: 25.0
+    angle: [left_hand_state, 0]
+    command: [left_hand_cmd, 0]
+  left_hand_thumb_1:
+    region: left_hand
+    class: hand_joint
+    label: left hand thumb 1 joint
+    aliases: [left hand thumb 1]
+    lower: -0.72
+    upper: 1.05
+    vmax: 25.0
+    angle: [left_hand_state, 1]
+    command: [left_hand_cmd, 1]
+  left_hand_thumb_2:
+    region: left_hand
+    class: hand_joint
+    label: left hand thumb 2 joint
+    aliases: [left hand thumb 2]
+    lower: -1.75
+    upper: 1.75
+    vmax: 25.0
+    angle: [left_hand_state, 2]
+    command: [left_hand_cmd, 2]
+  left_hand_middle_0:
+    region: left_hand
+    class: hand_joint
+    label: left hand middle 0 joint
+    aliases: [left hand middle 0]
+    lower: -1.57
+    upper: 1.57
+    vmax: 25.0
+    angle: [left_hand_state, 3]
+    command: [left_hand_cmd, 3]
+  left_hand_middle_1:
+    region: left_hand
+    class: hand_joint
+    label: left hand middle 1 joint
+    aliases: [left hand middle 1]
+    lower: -1.75
+    upper: 1.75
+    vmax: 25.0
+    angle: [left_hand_state, 4]
+    command: [left_hand_cmd, 4]
+  left_hand_index_0:
+    region: left_hand
+    class: hand_joint
+    label: left hand index 0 joint
+    aliases: [left hand index 0]
+    lower: -1.57
+    upper: 1.57
+    vmax: 25.0
+    angle: [left_hand_state, 5]
+    command: [left_hand_cmd, 5]
+  left_hand_index_1:
+    region: left_hand
+    class: hand_joint
+    label: left hand index 1 joint
+    aliases: [left hand index 1]
+    lower: -1.75
+    upper: 1.75
+    vmax: 25.0
+    angle: [left_hand_state, 6]
+    command: [left_hand_cmd, 6]
+  right_shoulder_pitch:
+    region: right_arm
+    class: arm_joint
+    label: right shoulder pitch joint
+    aliases: [right shoulder pitch, R shoulder pitch]
+    lower: -3.09
+    upper: 2.67
+    vmax: 20.0
+    angle: [right_arm_state, 0]
+    command: [right_arm_cmd, 0]
+  right_shoulder_roll:
+    region: right_arm
+    class: arm_joint
+    label: right shoulder roll joint
+    aliases: [right shoulder roll, R shoulder roll]
+    lower: -1.59
+    upper: 2.25
+    vmax: 20.0
+    angle: [right_arm_state, 1]
+    command: [right_arm_cmd, 1]
+  right_shoulder_yaw:
+    region: right_arm
+    class: arm_joint
+    label: right shoulder yaw joint
+    aliases: [right shoulder yaw, R shoulder yaw]
+    lower: -2.62
+    upper: 2.62
+    vmax: 20.0
+    angle: [right_arm_state, 2]
+    command: [right_arm_cmd, 2]
+  right_elbow:
+    region: right_arm
+    class: arm_joint
+    label: right elbow joint
+    aliases: [right elbow, R elbow]
+    lower: -1.05
+    upper: 2.09
+    vmax: 20.0
+    angle: [right_arm_state, 3]
+    command: [right_arm_cmd, 3]
+  right_wrist_roll:
+    region: right_arm
+    class: arm_joint
+    label: right wrist roll joint
+    aliases: [right wrist roll, R wrist roll]
+    lower: -1.97
+    upper: 1.97
+    vmax: 20.0
+    angle: [right_arm_state, 4]
+    command: [right_arm_cmd, 4]
+  right_wrist_pitch:
+    region: right_arm
+    class: arm_joint
+    label: right wrist pitch joint
+    aliases: [right wrist pitch, R wrist pitch]
+    lower: -1.61
+    upper: 1.61
+    vmax: 20.0
+    angle: [right_arm_state, 5]
+    command: [right_arm_cmd, 5]
+  right_wrist_yaw:
+    region: right_arm
+    class: arm_joint
+    label: right wrist yaw joint
+    aliases: [right wrist yaw, R wrist yaw]
+    lower: -1.61
+    upper: 1.61
+    vmax: 20.0
+    angle: [right_arm_state, 6]
+    command: [right_arm_cmd, 6]
+  right_hand_thumb_0:
+    region: right_hand
+    class: hand_joint
+    label: right hand thumb 0 joint
+    aliases: [right hand thumb 0]
+    lower: -1.05
+    upper: 1.05
+    vmax: 25.0
+    angle: [right_hand_state, 0]
+    command: [right_hand_cmd, 0]
+  right_hand_thumb_1:
+    region: right_hand
+    class: hand_joint
+    label: right hand thumb 1 joint
+    aliases: [right hand thumb 1]
+    lower: -1.05
+    upper: 0.72
+    vmax: 25.0
+    angle: [right_hand_state, 1]
+    command: [right_hand_cmd, 1]
+  right_hand_thumb_2:
+    region: right_hand
+    class: hand_joint
+    label: right hand thumb 2 joint
+    aliases: [right hand thumb 2]
+    lower: -1.75
+    upper: 1.75
+    vmax: 25.0
+    angle: [right_hand_state, 2]
+    command: [right_hand_cmd, 2]
+  right_hand_middle_0:
+    region: right_hand
+    class: hand_joint
+    label: right hand middle 0 joint
+    aliases: [right hand middle 0]
+    lower: -1.57
+    upper: 1.57
+    vmax: 25.0
+    angle: [right_hand_state, 3]
+    command: [right_hand_cmd, 3]
+  right_hand_middle_1:
+    region: right_hand
+    class: hand_joint
+    label: right hand middle 1 joint
+    aliases: [right hand middle 1]
+    lower: -1.75
+    upper: 1.75
+    vmax: 25.0
+    angle: [right_hand_state, 4]
+    command: [right_hand_cmd, 4]
+  right_hand_index_0:
+    region: right_hand
+    class: hand_joint
+    label: right hand index 0 joint
+    aliases: [right hand index 0]
+    lower: -1.57
+    upper: 1.57
+    vmax: 25.0
+    angle: [right_hand_state, 5]
+    command: [right_hand_cmd, 5]
+  right_hand_index_1:
+    region: right_hand
+    class: hand_joint
+    label: right hand index 1 joint
+    aliases: [right hand index 1]
+    lower: -1.75
+    upper: 1.75
+    vmax: 25.0
+    angle: [right_hand_state, 6]
+    command: [right_hand_cmd, 6]
+  left_hip_pitch:
+    region: legs
+    class: leg_joint
+    label: left hip pitch joint
+    aliases: [left hip pitch, L hip pitch]
+    lower: -2.53
+    upper: 2.88
+    vmax: 20.0
+    angle: [legs_state, 0]
+  left_hip_roll:
+    region: legs
+    class: leg_joint
+    label: left hip roll joint
+    aliases: [left hip roll, L hip roll]
+    lower: -0.52
+    upper: 2.97
+    vmax: 20.0
+    angle: [legs_state, 1]
+  left_hip_yaw:
+    region: legs
+    class: leg_joint
+    label: left hip yaw joint
+    aliases: [left hip yaw, L hip yaw]
+    lower: -2.76
+    upper: 2.76
+    vmax: 20.0
+    angle: [legs_state, 2]
+  left_knee:
+    region: legs
+    class: leg_joint
+    label: left knee joint
+    aliases: [left knee, L knee]
+    lower: -0.09
+    upper: 2.88
+    vmax: 20.0
+    angle: [legs_state, 3]
+  left_ankle_pitch:
+    region: legs
+    class: leg_joint
+    label: left ankle pitch joint
+    aliases: [left ankle pitch, L ankle pitch]
+    lower: -0.87
+    upper: 0.52
+    vmax: 20.0
+    angle: [legs_state, 4]
+  left_ankle_roll:
+    region: legs
+    class: leg_joint
+    label: left ankle roll joint
+    aliases: [left ankle roll, L ankle roll]
+    lower: -0.26
+    upper: 0.26
+    vmax: 20.0
+    angle: [legs_state, 5]
+  right_hip_pitch:
+    region: legs
+    class: leg_joint
+    label: right hip pitch joint
+    aliases: [right hip pitch, R hip pitch]
+    lower: -2.53
+    upper: 2.88
+    vmax: 20.0
+    angle: [legs_state, 6]
+  right_hip_roll:
+    region: legs
+    class: leg_joint
+    label: right hip roll joint
+    aliases: [right hip roll, R hip roll]
+    lower: -0.52
+    upper: 2.97
+    vmax: 20.0
+    angle: [legs_state, 7]
+  right_hip_yaw:
+    region: legs
+    class: leg_joint
+    label: right hip yaw joint
+    aliases: [right hip yaw, R hip yaw]
+    lower: -2.76
+    upper: 2.76
+    vmax: 20.0
+    angle: [legs_state, 8]
+  right_knee:
+    region: legs
+    class: leg_joint
+    label: right knee joint
+    aliases: [right knee, R knee]
+    lower: -0.09
+    upper: 2.88
+    vmax: 20.0
+    angle: [legs_state, 9]
+  right_ankle_pitch:
+    region: legs
+    class: leg_joint
+    label: right ankle pitch joint
+    aliases: [right ankle pitch, R ankle pitch]
+    lower: -0.87
+    upper: 0.52
+    vmax: 20.0
+    angle: [legs_state, 10]
+  right_ankle_roll:
+    region: legs
+    class: leg_joint
+    label: right ankle roll joint
+    aliases: [right ankle roll, R ankle roll]
+    lower: -0.26
+    upper: 0.26
+    vmax: 20.0
+    angle: [legs_state, 11]
+  waist_yaw:
+    region: waist
+    class: waist_joint
+    label: waist yaw joint
+    aliases: [waist yaw]
+    lower: -2.62
+    upper: 2.62
+    vmax: 20.0
+    angle: [waist_state, 0]
+  waist_roll:
+    region: waist
+    class: waist_joint
+    label: waist roll joint
+    aliases: [waist roll]
+    lower: -0.52
+    upper: 0.52
+    vmax: 20.0
+    angle: [waist_state, 1]
+  waist_pitch:
+    region: waist
+    class: waist_joint
+    label: waist pitch joint
+    aliases: [waist pitch]
+    lower: -0.52
+    upper: 0.52
+    vmax: 20.0
+    angle: [waist_state, 2]
+sensors:
+  left_hand_pressure:
+    class: pressure
+    region: left_hand
+    stream: left_hand_pressure
+    label: left hand pressure sensor
+    aliases: [left hand pressure, left tactile]
+  right_hand_pressure:
+    class: pressure
+    region: right_hand
+    stream: right_hand_pressure
+    label: right hand pressure sensor
+    aliases: [right hand pressure, right tactile]
+  imu:
+    class: imu
+    region: waist
+    stream: imu
+    label: IMU
+    aliases: [imu, inertial sensor, balance]

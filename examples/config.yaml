@@ -1,0 +1,9 @@
+# fg --config examples/config.yaml <command>      (merged over src/fg/config/default.yaml)
+paths:
+  data_dir: ./data            # recordings, models, sessions, campaigns (or set FG_DATA_DIR)
+orchestrator:
+  planner: rule_based         # no language model needed
+stage:
+  classifier: {name: signature, params: {}}   # or forest, once `fg train` has fitted it
+plugins:
+  modules: []                 # e.g. [my_package.my_checks]: imported at start-up, registers plugins

@@ -1,0 +1,31 @@
+# How the Humanoid Everyday dataset (LeRobot v2 parquet, one file per episode) maps to the
+# streams of the G1 topology. Orders verified against the dataset's own loader
+# (github.com/physical-superintelligence-lab/Humanoid-Everyday):
+#   observation.arm_joints   14 = left arm 7, right arm 7 (shoulder pitch/roll/yaw, elbow, wrist roll/pitch/yaw)
+#   observation.leg_joints   15 = left leg 6, right leg 6 (hip pitch/roll/yaw, knee, ankle pitch/roll), waist yaw/roll/pitch
+#   observation.hand_joints  14 = left hand 7, right hand 7 (thumb 0-2, middle 0-1, index 0-1)
+#   action                   28 = hand targets 14 (left, right), then arm targets 14 (left, right)
+# A stream takes `index: [first, end)` of one column, or concatenates `columns`.
+dataset: humanoid_everyday
+repo: USC-PSI-Lab/humanoid-everyday     # full recordings: joints, actions, IMU, odometry, tactile
+robot_type: g1
+topology: g1
+timestamp: timestamp
+rate: 30.0
+streams:
+  left_arm_state:   {column: observation.arm_joints, index: [0, 7]}
+  right_arm_state:  {column: observation.arm_joints, index: [7, 14]}
+  left_arm_cmd:     {column: action, index: [14, 21]}
+  right_arm_cmd:    {column: action, index: [21, 28]}
+  left_hand_state:  {column: observation.hand_joints, index: [0, 7]}
+  right_hand_state: {column: observation.hand_joints, index: [7, 14]}
+  left_hand_cmd:    {column: action, index: [0, 7]}
+  right_hand_cmd:   {column: action, index: [7, 14]}
+  legs_state:       {column: observation.leg_joints, index: [0, 12]}
+  waist_state:      {column: observation.leg_joints, index: [12, 15]}
+  imu:              {columns: [observation.imu.gyroscope, observation.imu.accelerometer]}
+  odometry:         {columns: [observation.odometry.position, observation.odometry.velocity]}
+  # 18 pads, 9 per hand, up to 4 readings each; the first reading of each pad is kept.
+  # ASSUMPTION: pads 1-9 belong to the left hand and 10-18 to the right (not documented).
+  left_hand_pressure:  {column: observation.tactile.values, index: [0, 9], reading: 0}
+  right_hand_pressure: {column: observation.tactile.values, index: [9, 18], reading: 0}

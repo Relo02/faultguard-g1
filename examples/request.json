@@ -1,0 +1,1 @@
+{"targets": ["region:right_arm"], "interval": {"end": "prompt", "offset_s": 0, "duration_s": 30}, "checks": []}

@@ -1,0 +1,6 @@
+# fg train examples/model.yaml
+kinds: [calibration, anomaly, shape, classifier, discriminator]   # or a subset
+episodes: "humanoid_everyday/*"     # pattern over the imported recordings (default: all)
+eval_share: 0.4                     # share of the recordings held out for evaluation, by episode
+seed: 0
+discriminator: binary_classifier    # or isolation_forest (fitted to healthy recordings only)

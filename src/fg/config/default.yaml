@@ -1,0 +1,104 @@
+# FaultGuard-G1 default configuration (DD Table 2.12).
+# A user file given with --config is merged over these values, key by key.
+
+paths:
+  data_dir: null            # null: the operating system's per-user data directory
+  models_dir: null          # default <data_dir>/models
+  episodes_dir: null        # default <data_dir>/episodes
+  sessions_dir: null        # default <data_dir>/sessions
+  campaigns_dir: null       # default <data_dir>/campaigns
+  records_db: null          # default <data_dir>/records.sqlite
+
+topology: g1                # packaged topology name, or a path to a YAML file
+
+source:
+  kind: sim                 # sim | replay | g1 (any registered "source" plugin)
+  params:
+    seed: 7
+    rate: 1.0               # replay / simulation speed (1-5x)
+
+recorder:
+  retention_s: 600.0        # H_ret
+  lateness_s: 0.2           # W_late
+  gap_s: 0.15               # T_gap
+  frames: 8                 # N_f
+
+stage:
+  window_s: 1.0             # L_w
+  hop_s: 0.5                # h
+  default_interval_s: 60.0  # T_def
+  max_interval_s: 300.0     # T_max
+  workers: null             # null: one per CPU core
+  time_limit_s: 1.5         # per (check, target) column; disabled in lockstep
+  checks_mode: hybrid       # hybrid | rule_only
+  tau_amb: 0.30
+  checks:                   # one entry per registered check plugin; this list is the catalogue
+    - {name: encoder_noise}
+    - {name: encoder_offset}
+    - {name: frozen_encoder}
+    - {name: stuck_joint}
+    - {name: sluggish_tracking}
+    - {name: oscillation}
+    - {name: range_violation}
+    - {name: unclassified_anomaly, weight: 0.8}
+    - {name: stream_gap}
+    - {name: stream_latency}
+    - {name: timestamp_anomaly}
+    - {name: imu_inconsistency}
+    - {name: tactile_dropout}
+  implicit_checks: [stream_gap, stream_latency, timestamp_anomaly]   # always run on the streams the targets depend on
+  screening_checks:                   # used when a request names no check
+    [encoder_noise, encoder_offset, frozen_encoder, stuck_joint, sluggish_tracking,
+     oscillation, range_violation, unclassified_anomaly, imu_inconsistency, tactile_dropout]
+  fusion: {name: noisy_or, params: {}}
+  classifier: {name: signature, params: {}}
+  state_machine:
+    default: {theta_s: 0.50, theta_c: 0.70, theta_h: 0.30, k_c: 4, k_h: 4, rho_min: 0.5}
+    classes:                # per component class overrides
+      pressure: {rho_min: 0.2}   # tactile checks are evaluable only while the hand grasps
+
+tools:
+  n_iter: 3                 # diagnostic requests per prompt
+  allow_images: false       # camera images are returned by get_recent_frames only if true
+  allow:
+    orchestrator: [get_robot_topology, get_recent_frames, list_fault_checks, get_fault_records,
+                   get_recording_status, run_diagnosis, get_finding]
+    harness: [get_robot_topology, list_fault_checks, run_diagnosis, get_finding]
+
+orchestrator:
+  planner: llm              # llm | rule_based
+  max_steps: 8
+  llm:
+    provider: anthropic     # any registered "llm_provider" plugin
+    model: claude-opus-5-5
+    base_url: null
+    api_key_env: ANTHROPIC_API_KEY
+    timeout_s: 20.0         # T_LLM
+    max_tokens: 8000
+    effort: low             # low | medium | high (providers that support it)
+  symptoms:                 # rule-based planner: keyword (regular expression) -> checks
+    "jitter|shak|vibrat|trembl|shiver|noisy|buzz": [encoder_noise, oscillation]
+    "oscillat|wobbl|swing|sway": [oscillation, encoder_noise]
+    "stuck|frozen|freez|not moving|does not move|doesn't move|jammed|block": [frozen_encoder, stuck_joint]
+    "slow|lag|sluggish|delay|late|behind|weak": [sluggish_tracking]
+    "offset|drift|lean|tilt|not close|does not close|doesn't close|misalign|crooked": [encoder_offset, sluggish_tracking]
+    "limit|too far|overextend|hyperextend|range": [range_violation]
+    "drop|lost|disconnect|gap|packet|connection": [stream_gap, stream_latency]
+
+reports:
+  revisions: 1              # drafts returned to the orchestrator after a violation
+  foreign_terms:            # fault vocabulary that is never in the catalogue (always a violation)
+    [motor failure, motor has failed, motor failed, broken motor, burnt motor, overheating, overheated,
+     gear failure, broken gear, broken cable, short circuit, battery fault, firmware bug]
+
+records:
+  t_clear_s: 30.0           # T_clear
+
+server:
+  host: 127.0.0.1
+  port: 8080
+
+plugins:
+  modules: []               # extra modules to import (third-party checks, tools, adapters...)
+
+lockstep: false

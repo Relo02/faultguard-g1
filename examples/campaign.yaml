@@ -1,0 +1,17 @@
+# fg campaign run examples/campaign.yaml
+name: held-out
+planner: rule_based          # or llm (needs the llm extra and credentials)
+diagnose: flagged            # the orchestrator sees only what the discriminator flags; "all" asks about every case
+generate:                    # random cases on the recordings held out by `fg train`
+  cases: 40
+  healthy_share: 0.25
+  seed: 3
+cases:                       # hand-written cases run as well
+  - case: noisy-elbow
+    episode: humanoid_everyday/ep-007080
+    seed: 1
+    faults:
+      - {type: encoder_noise, target: "joint:left_elbow", onset: 4.0, params: {std: 0.02}}
+    prompts:
+      - {text: "the left arm is shaking in the last 20 seconds, what is wrong?"}
+    decisions: accept_all
